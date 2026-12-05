@@ -111,8 +111,7 @@ body{font:13px/1.3 Oswald,system-ui,sans-serif;color:var(--ink)}
 "use strict";
 // ================= ponte con il plugin =================
 const BE=(window.__JUCE__&&window.__JUCE__.backend)||null;
-let animHeld=0,animPoke=0;   // il cuore pulsa mentre si tocca un controllo (come FORGE KICK)
-const send=o=>{if(o&&(o.t==="begin"||o.t==="set"||o.t==="setText"||o.t==="preset")){animPoke=performance.now();if(o.t==="begin")animHeld++}if(o&&o.t==="end")animHeld=Math.max(0,animHeld-1);if(BE)BE.emitEvent("ui",o)};
+const send=o=>{if(BE)BE.emitEvent("ui",o)};
 const PR={};let SYNC=[],PRESETS=[],program=0,bpm=140,curStep=-1,hits=-1,snap=null,scale=1,dragId=null;
 const V=id=>PR[id]?PR[id].v:0, IX=id=>Math.round(V(id)), ON=id=>V(id)>0.5;
 const ups=[];
@@ -298,7 +297,7 @@ function onTick(t){
  if(t.bpm&&(t.bpm!==bpm||!bpmShown)){bpm=t.bpm;bpmShown=true;document.getElementById("bpm").textContent=bpm.toFixed(1)}
  if(t.step!==undefined&&t.step!==curStep){const old=curStep;curStep=t.step;if(window.drawPad){if(old>=0)drawPad(old);if(curStep>=0)drawPad(curStep)}}
  if(t.program!==undefined&&t.program!==program){program=t.program;document.getElementById("pName").textContent=(PRESETS[program]||"").toUpperCase()}
- if(t.hits!==undefined){if(hits>=0&&t.hits>hits){hitE=1;led(true)}hits=t.hits}
+ if(t.hits!==undefined){if(hits>=0&&t.hits>hits){hitE=1;led(true);beatAt=performance.now()}hits=t.hits}
  if(t.snap){snap=t.snap;burstAt=1}
  drawScreen()}
 let ledT=0;function led(on){const l=document.getElementById("ledHit");l.classList.add("on");clearTimeout(ledT);ledT=setTimeout(()=>l.classList.remove("on"),90)}
@@ -371,26 +370,28 @@ document.addEventListener("pointerover",e=>{
  if(!el||(el.dataset.pid&&!HELP[el.dataset.pid]&&!el.dataset.help))return;tipEl=el;tipT=setTimeout(()=>{if(tipEl===el)showTip(el)},200)});
 document.addEventListener("pointerleave",hideTip);
 
-// ================= artwork: il cuore (immagine fissa + animazione del battito) =================
-// art_heart.webp = cuore fermo con finitura CRT; anim_heart.webp = 60 fotogrammi (griglia 10x6) del cuore che pulsa.
-// L'animazione parte quando si tocca un controllo e rallenta fino a fermarsi quando lo si lascia.
+// ================= artwork: il cuore che batte a ogni kick =================
+// art_heart.webp = cuore fermo; anim_heart.webp = 60 fotogrammi (griglia 10x6) del video del cuore.
+// Nel video il cuore passa da rilassato (fotogrammi 0-5, 41-59) a contratto (7-17) e torna (37-41).
+// A ogni kick riconosciuto: contrazione rapida, tenuta, rilascio e riposo, con i tempi presi dai BPM del progetto.
 const ARTIMG=Object.assign(new Image(),{src:"art_heart.webp"});
-const ANIM={cols:10,rows:6,n:60,fps:12},animState={f:0,spd:0};
+const ANIM={cols:10,rows:6,n:60};
 const ANIMIMG=Object.assign(new Image(),{src:"anim_heart.webp"});ANIMIMG.onerror=()=>{ANIMIMG.bad=1};
+// fasi del battito (frazione di un quarto) -> fotogrammi [da, a]
+const BEAT=[[0.00,0.07,4,7],[0.07,0.45,7,17],[0.45,0.62,37,41],[0.62,1.00,41,47]];
 const ARTNAMES={1:"TIMING",2:"FILTER",3:"DRIVE",4:"BOUNCES",5:"GROOVE",6:"OUTPUT"};
-let artCur="1",artFade=0;function setArt(k){artCur=k}
+let artCur="1",artFade=0,beatAt=-1e9;function setArt(k){artCur=k}
 const reduce=matchMedia("(prefers-reduced-motion: reduce)").matches;
+function beatFrame(){const T=Math.max(200,Math.min(1500,60000/Math.max(30,Math.min(400,bpm)))),ph=(performance.now()-beatAt)/T;
+ if(ph<0||ph>=1)return ph>=1&&ph<3?47:-1;   // dopo il battito resta rilassato; senza kick per un po' torna l'immagine ferma
+ for(const[a,b,f0,f1]of BEAT)if(ph<b)return f0+(f1-f0)*(ph-a)/(b-a);return 47}
 function drawArt(t){const cv=document.getElementById("artpc"),img=ARTIMG,W=440,H=1240,g=cv.getContext("2d");g.clearRect(0,0,W,H);if(!img.complete||!img.naturalWidth)return;
  if(artFade<1)artFade=Math.min(1,artFade+.06);
  const z=1.02+Math.sin(t*0.35)*0.012,dw=W*z,dh=H*z,dx=(W-dw)/2,dy=(H-dh)/2;
- const act=(animHeld>0||performance.now()-animPoke<350)&&!reduce;animState.spd+=((act?1:0)-animState.spd)*(act?0.25:0.06);
- let drawn=false;const an=ANIMIMG;
- if(animState.spd>0.01&&an.complete&&an.naturalWidth&&!an.bad){animState.f=(animState.f+animState.spd*ANIM.fps/30)%ANIM.n;
-  const fw=an.naturalWidth/ANIM.cols,fh=an.naturalHeight/ANIM.rows,fi=Math.floor(animState.f),fn=(fi+1)%ANIM.n,fr=animState.f-fi;
+ const an=ANIMIMG,f=reduce?-1:beatFrame();let drawn=false;
+ if(f>=0&&an.complete&&an.naturalWidth&&!an.bad){const fw=an.naturalWidth/ANIM.cols,fh=an.naturalHeight/ANIM.rows,fi=Math.floor(f),fn=Math.min(ANIM.n-1,fi+1),fr=f-fi;
   g.globalAlpha=artFade;g.drawImage(an,(fi%ANIM.cols)*fw,Math.floor(fi/ANIM.cols)*fh,fw,fh,dx,dy,dw,dh);
   if(fr>0.02){g.globalAlpha=artFade*fr;g.drawImage(an,(fn%ANIM.cols)*fw,Math.floor(fn/ANIM.cols)*fh,fw,fh,dx,dy,dw,dh)}drawn=true}
- else if(an.complete&&an.naturalWidth&&!an.bad&&animState.f>0){   // fermo sul fotogramma in cui si è fermato il battito
-  const fw=an.naturalWidth/ANIM.cols,fh=an.naturalHeight/ANIM.rows,fi=Math.floor(animState.f);g.globalAlpha=artFade;g.drawImage(an,(fi%ANIM.cols)*fw,Math.floor(fi/ANIM.cols)*fh,fw,fh,dx,dy,dw,dh);drawn=true}
  if(!drawn){g.globalAlpha=artFade;g.drawImage(img,dx,dy,dw,dh)}
  if(hitE>0.15&&!reduce){const n=2+Math.floor(hitE*4);for(let i=0;i<n;i++){const y=Math.random()*H,h=6+Math.random()*30,o=(Math.random()-.5)*hitE*40;
    g.drawImage(img,0,(y-dy)/dh*img.naturalHeight,img.naturalWidth,h/dh*img.naturalHeight,dx+o,y,dw,h)}}
