@@ -13,6 +13,8 @@
 #include <cmath>
 #include <cstdint>
 #include <vector>
+#include "FoldShaper.h"
+#include "Oversampler.h"
 
 namespace bounce
 {
@@ -22,16 +24,20 @@ struct Params
 {
     float delayMs     = 45.0f;    // distanza del rimbalzo dall'inizio del kick
     float lengthMs    = 40.0f;    // durata della copia del punch
-    float lowCutHz    = 120.0f;    // sotto questa frequenza il palleggio non ha niente (fase protetta)
+    float lowCutHz    = 150.0f;   // sotto questa frequenza il palleggio non ha niente (fase protetta)
     float cutoffHz    = 400.0f;   // passa basso: punto di partenza (chiuso)
     float envAmount   = 0.18f;    // 0..1 -> apertura 0..8 ottave
     float envTimeMs   = 40.0f;    // tempo in cui il filtro si apre
     float resonance   = 0.2f;     // 0..1
     bool  driven      = false;    // Source: false = Clean, true = Driven
-    int   driveType   = 0;        // 0 Soft, 1 Hard, 2 Fold, 3 Metal (intonato su Key)
+    int   driveType   = 0;        // 0 Soft, 1 Hard, 2 Fold, 3 Metal (Key), 4 Tri Fold, 5 Laser, 6 Diode, 7 Rectify, 8 Fuzz, 9 Crush, 10 Ring Metal, 11 Metal Lock
+    float character   = 0.3f;     // colore del modello di distorsione (come Character in FORGE KICK)
     float driveDb     = 12.0f;    // 0..36 dB, usato solo se driven
     float keyHz       = 174.61f;  // tonalità per il Metal (default F)
     int   filterType  = 0;        // 0 Low Pass, 1 Band Pass, 2 High Pass, 3 Formant
+    bool  slope24     = true;     // 24 dB/ott (due stadi) invece di 12
+    bool  envFollow   = true;     // Follow: si apre sull'attacco e richiude col decadimento; false = Open (rampa che apre)
+    float variation   = 0.3f;     // micro-variazioni per colpo (pitch, livello, cutoff)
     float levelDb     = -6.0f;    // volume del palleggio
     float sensitivity = 0.5f;     // 0..1 rilevamento colpi
     bool  solo        = false;    // ascolta solo il palleggio (per tararlo)
@@ -93,11 +99,25 @@ struct SvfLP
     {
         const double a1 = 1.0 / (1.0 + g * (g + k)), a2 = g * a1, a3 = g * a2;
         const double v3 = x - ic2, v1 = a1 * ic1 + a2 * v3, v2 = ic2 + a2 * ic1 + a3 * v3;
-        ic1 = 2.0 * v1 - ic1; ic2 = 2.0 * v2 - ic2;
+        ic1 = sat (2.0 * v1 - ic1); ic2 = sat (2.0 * v2 - ic2);   // stati che saturano dolcemente: filtro "analogico"
         lastBp = v1; lastHp = x - k * v1 - v2;
         return v2;
     }
     double lastBp = 0, lastHp = 0;   // uscite passa banda e passa alto dell'ultimo campione
+    static inline double sat (double z) noexcept   // lineare sotto ~0.5, morbido sopra (tanh razionale)
+    {
+        const double a = std::clamp (z * 0.5, -3.0, 3.0);
+        return 2.0 * a * (27.0 + a * a) / (27.0 + 9.0 * a * a);
+    }
+};
+
+// passa alto Linkwitz-Riley 4° ordine (24 dB/ott, Q 0.707 x2): niente risonanza al taglio, niente rimbombo
+struct LowCutLR4
+{
+    Biquad a, b;
+    void set (double sr, double fc) { a.setHP (sr, fc, 0.70710678); b.setHP (sr, fc, 0.70710678); }
+    void reset() noexcept { a.reset(); b.reset(); }
+    inline double run (double x) noexcept { return b.run (a.run (x)); }
 };
 
 // ------------------------------------------------------------------ rilevatore di colpo
@@ -187,6 +207,7 @@ public:
         hpRing.assign ((size_t) ringSize, 0.0f);
         wetRing.assign ((size_t) ringSize, 0.0f);
         capMax = (int) (sr * kCapMaxMs * 0.001) + 8;
+        for (auto& v : voices) for (auto& b : v.combBuf) b.assign ((size_t) std::max (64, (int) (sr / 20.0) + 4), 0.0f);
         for (auto& b : snaps) { b.in.assign ((size_t) capMax, 0.0f); b.wet.assign ((size_t) capMax, 0.0f); b.sr = sr; }
         mask = ringSize - 1;
         det.prepare (sr);
@@ -196,6 +217,8 @@ public:
         hitRefDecay = std::exp (-1.0 / (sr * 3.0));   // il riferimento dei kick scende in ~3 s
         levelSm = dbToGain (p.levelDb);
         levelCoef = std::exp (-1.0 / (sr * 0.02));
+        soloCoef = std::exp (-1.0 / (sr * 0.005));
+        soloSm = p.solo ? 1.0 : 0.0;
         reset();
     }
 
@@ -260,12 +283,13 @@ public:
 
             // 2) somma le voci
             levelSm = levelTarget + levelCoef * (levelSm - levelTarget);
+            soloSm = (p.solo ? 1.0 : 0.0) + soloCoef * (soloSm - (p.solo ? 1.0 : 0.0));   // niente click quando si accende Solo
             for (int k = 0; k < c; ++k)
             {
                 double wet = 0;
                 for (auto& v : voices) if (v.active) wet += v.render (*this, k);
                 const float dry = ch[k][i];
-                ch[k][i] = (float) ((p.solo ? 0.0 : (double) dry) + wet * levelSm);
+                ch[k][i] = (float) ((double) dry * (1.0 - soloSm) + wet * levelSm);
                 if (k == 0) wetRing[(size_t) (now & mask)] = (float) (wet * levelSm);
             }
             if (capEnd >= 0 && now >= capEnd) finishCapture();
@@ -304,63 +328,100 @@ private:
     {
         bool active = false;
         int64_t srcStart = 0, outStart = 0, born = 0;
-        int len = 0, pos = 0, attack = 1, release = 1, envTime = 1;
-        double cutLo = 400, octaves = 1, kRes = 1.4, gDrive = 1, normDrive = 1;
-        bool driven = false;
-        double gain = 1.0, rate = 1.0;
-        int driveType = 0, filterType = 0, chans = 2, combPos = 0, fadeOut = 480;
-        double resAmt = 0.2, combPeriod = 100, combFb = 0.8;
-        static constexpr int kCombSize = 4096;   // fino a ~40 ms: basta per la nota più bassa anche a 192 kHz
-        std::array<LowCut8, kMaxCh> hp;
-        std::array<SvfLP, kMaxCh> lp;
+        int len = 0, pos = 0, attack = 1, envTime = 1, envAtk = 1, tailLen = 0, fadeOut = 480;
+        double cutLo = 400, octaves = 1, kRes = 1.4, resComp = 1, gDrive = 1, character = 0.3, osFs = 192000;
+        bool driven = false, slope24 = true, envFollow = true, normDone = false;
+        double gain = 1.0, rate = 1.0, peakIn = 1.0, decayK = 1.5;
+        int driveType = 0, filterType = 0, chans = 2, combPos = 0;
+        double resAmt = 0.2, combPeriod = 100, combFb = 0.8, gCache = 0, mCache = 0;
+        std::array<LowCutLR4, kMaxCh> hp, preHp;
+        std::array<std::array<SvfLP, 2>, kMaxCh> lp;
         std::array<std::array<SvfLP, 3>, kMaxCh> fmt;
-        std::array<std::array<float, kCombSize>, kMaxCh> combBuf {};
-        int64_t tailEnd = 0;
+        std::array<Oversampler4x, kMaxCh> os;
+        std::array<fold::State, kMaxCh> fst;
+        std::array<std::vector<float>, kMaxCh> combBuf;   // allocati in prepare (fino a 50 ms)
+        float damp[kMaxCh] {};
 
-        // pos = campioni dall'inizio del palleggio in uscita (può essere < 0: ancora in attesa)
-        // uscita della voce con dissolvenza negli ultimi 10 ms della coda (mai un taglio netto)
+        // Hermite a 4 punti: pitch pulito anche con Pitch / Pitch Step
+        static inline double hermite (const Engine& e, int k, int64_t i, double t) noexcept
+        {
+            const double xm1 = e.readRing (k, i - 1), x0 = e.readRing (k, i), x1 = e.readRing (k, i + 1), x2 = e.readRing (k, i + 2);
+            const double c1 = 0.5 * (x1 - xm1), c2 = xm1 - 2.5 * x0 + 2.0 * x1 - 0.5 * x2, c3 = 0.5 * (x2 - xm1) + 1.5 * (x0 - x1);
+            return ((c3 * t + c2) * t + c1) * t + x0;
+        }
+
+        // uscita con dissolvenza negli ultimi 10 ms della coda (mai un taglio netto)
         inline double render (const Engine& e, int k) noexcept
         {
             if (pos < 0) return 0.0;
-            const double y = renderRaw (e, k);
+            double y = renderRaw (e, k);
             const int left = len + tailLen - pos;
-            return left < fadeOut ? y * (0.5 - 0.5 * std::cos (kPi * left / fadeOut)) : y;
+            if (left < fadeOut) y *= 0.5 - 0.5 * std::cos (kPi * left / fadeOut);
+            return y;
         }
+
+        inline double ampEnv() const noexcept
+        {
+            // pre-roll: dissolvenza PRIMA dell'inizio del colpo, così il transiente passa a guadagno pieno;
+            // poi decadimento esponenziale naturale e chiusura morbida nell'ultimo 15%
+            if (pos < attack) return 0.5 - 0.5 * std::cos (kPi * pos / attack);
+            const double t = (double) (pos - attack) / std::max (1, len - attack);
+            double a = std::exp (-decayK * t);
+            if (t > 0.85) a *= 0.5 + 0.5 * std::cos (kPi * (t - 0.85) / 0.15);
+            return a;
+        }
+
         inline double renderRaw (const Engine& e, int k) noexcept
         {
+            if (! normDone) normalise (e);
             double x = 0.0;
             if (pos < len)
             {
-                const double sp = pos * rate;                   // pitch: lettura più veloce o più lenta
-                const int64_t i0 = srcStart + (int64_t) sp;
-                const double fr = sp - std::floor (sp);
-                x = (e.readRing (k, i0) * (1.0 - fr) + e.readRing (k, i0 + 1) * fr) * gain;
-                // inviluppo d'ampiezza: attacco a coseno, poi rilascio a coseno sull'ultimo 35%
-                double a = 1.0;
-                if (pos < attack) a = 0.5 - 0.5 * std::cos (kPi * pos / attack);
-                const int rs = len - release;
-                if (pos >= rs) a *= 0.5 + 0.5 * std::cos (kPi * (pos - rs) / release);
-                x *= a;
-                if (driven) x = shape (x, k);
+                const double sp = pos * rate;
+                const double fl = std::floor (sp);
+                x = hermite (e, k, srcStart + (int64_t) fl, sp - fl);
             }
-            else if (driven && driveType == 3) x = comb (0.0, k);   // il risuonatore Metal suona fino in fondo
+            if (driven)
+            {
+                // drive: sub tolto prima (niente intermodulazione), ingresso normalizzato sul picco del punch,
+                // modelli di FORGE KICK a 4x, poi inviluppo DOPO la distorsione e livello che segue il kick
+                const double pre = pos < attack ? (0.5 - 0.5 * std::cos (kPi * pos / attack)) : (pos < len ? 1.0 : 0.0);
+                double u = preHp[(size_t) k].run (x * pre) / peakIn;
+                auto& st = fst[(size_t) k];
+                const int model = foldModel();
+                const float c = (float) character, fs = (float) osFs;
+                const double gd = gDrive;
+                u = os[(size_t) k].process (u, [&] (double v) { return (double) fold::process (model, (float) (v * gd), c, st, fs); });
+                if (driveType == 3) u = comb (u, k);
+                x = u * peakIn * (pos < len ? ampEnv() : (driveType == 3 ? 1.0 : 0.0)) * gain;
+            }
+            else x *= (pos < len ? ampEnv() : 0.0) * gain;
+
             x = hp[(size_t) k].run (x);
-            // filtro che parte chiuso e si apre (curva veloce all'inizio, morbida alla fine)
-            const double t = std::min (1.0, (double) pos / envTime);
-            const double e2 = 1.0 - (1.0 - t) * (1.0 - t);
-            double fc = cutLo * std::exp2 (octaves * e2);
-            fc = std::min (fc, e.sr * 0.45);
-            const double g = std::tan (kPi * fc / e.sr);
+
+            // cutoff calcolato una volta per campione (canale 0), riusato dagli altri canali
+            if (k == 0)
+            {
+                const double tt = (double) pos;
+                double e2;
+                if (envFollow) e2 = tt < envAtk ? tt / envAtk : std::exp (-(tt - envAtk) / envTime);   // si apre sull'attacco, poi richiude
+                else { const double r = std::min (1.0, tt / envTime); e2 = 1.0 - (1.0 - r) * (1.0 - r); }  // Open: rampa che apre
+                mCache = e2;
+                const double fc = std::min (cutLo * std::exp2 (octaves * e2), e.sr * 0.45);
+                gCache = std::tan (kPi * fc / e.sr);
+            }
+            const double g = gCache, e2 = mCache;
             auto& f = lp[(size_t) k];
+            const double k1 = slope24 ? 1.4142 : kRes;   // in 24 dB il primo stadio è piatto, la risonanza sta nel secondo
             switch (filterType)
             {
-                case 1:  f.run (x, g, kRes); return f.lastBp * kRes * 1.4;      // Band Pass
-                case 2:  f.run (x, g, kRes); return f.lastHp;                   // High Pass risonante
-                case 3:                                                          // Formant: vocale O -> A
+                case 1:  { f[0].run (x, g, k1); double y = f[0].lastBp * k1; if (slope24) { f[1].run (y, g, kRes); y = f[1].lastBp * kRes; } return y * 1.4; }
+                case 2:  { f[0].run (x, g, k1); double y = f[0].lastHp;      if (slope24) { f[1].run (y, g, kRes); y = f[1].lastHp; }        return y * resComp; }
+                case 3:
                 {
                     static constexpr double fO[3] = { 450, 800, 2830 }, fA[3] = { 800, 1150, 2900 }, w[3] = { 1.0, 0.7, 0.35 };
-                    const double m = std::min (1.0, octaves * e2 * 0.5), sc = std::clamp (cutLo / 400.0, 0.25, 4.0);
-                    const double kq = 0.25 - 0.17 * resAmt;                       // Q 4..12
+                    const double m = std::min (1.0, octaves * e2 * 0.25), sc = std::clamp (cutLo / 400.0, 0.25, 4.0);
+                    const double kq = 0.25 - 0.17 * resAmt;
                     double y = 0;
                     for (int i = 0; i < 3; ++i)
                     {
@@ -371,33 +432,41 @@ private:
                     }
                     return y * 2.0;
                 }
-                default: return f.run (x, g, kRes);                              // Low Pass
+                default: { double y = f[0].run (x, g, k1); if (slope24) y = f[1].run (y, g, kRes); return y * resComp; }
             }
         }
 
-        // tipi di drive: tutti con picco ~1 a pieno drive, così il volume resta comparabile
-        inline double shape (double x, int k) noexcept
+        int foldModel() const noexcept
         {
-            const double u = gDrive * x;
-            switch (driveType)
-            {
-                case 1:  return u / std::pow (1.0 + std::pow (std::abs (u), 8.0), 0.125);        // Hard: clip con ginocchio corto
-                case 2:  return std::sin (u * kPi * 0.5);                                         // Fold: si ripiega oltre 1
-                case 3:  return comb (std::sin (u * kPi * 0.5), k);                               // Metal: piega + risonatore sulla tonalità
-                default: return std::tanh (u) * normDrive;                                        // Soft
-            }
+            static constexpr int map[12] = { fold::SoftClip, fold::HardClip, fold::SineFold, fold::SineFold, fold::TriFold, fold::Laser,
+                                             fold::Diode, fold::Rectify, fold::Fuzz, fold::Crush, fold::Metal, fold::MetalLock };
+            return map[std::clamp (driveType, 0, 11)];
         }
-        // risonatore a pettine accordato su Key: armoniche della nota, suono metallico che resta in tonalità
+
+        // picco del punch disponibile (per normalizzare il drive): calcolato al primo campione
+        void normalise (const Engine& e) noexcept
+        {
+            normDone = true;
+            double pk = 1e-4;
+            const int64_t end = std::min<int64_t> (e.now, srcStart + (int64_t) (len * rate));
+            for (int64_t i = srcStart; i < end; ++i)
+                for (int k = 0; k < chans; ++k) pk = std::max (pk, (double) std::abs (e.readRing (k, i)));
+            peakIn = pk;
+        }
+
+        // Metal (Key): pettine accordato con smorzamento degli alti nel ciclo: suono metallico in tonalità
         inline double comb (double x, int k) noexcept
         {
             auto& b = combBuf[(size_t) k];
+            const int size = (int) b.size();
             double rp = (double) combPos - combPeriod;
-            while (rp < 0) rp += kCombSize;
-            const int i0 = (int) rp, i1 = (i0 + 1) & (kCombSize - 1);
+            while (rp < 0) rp += size;
+            const int i0 = (int) rp, i1 = (i0 + 1) % size;
             const double fr = rp - i0, d = b[(size_t) i0] * (1.0 - fr) + b[(size_t) i1] * fr;
-            const double y = x + combFb * d;
+            damp[k] += 0.6f * (float) (d - damp[k]);   // un polo: gli alti si spengono prima, come una barra vera
+            const double y = x + combFb * damp[k];
             b[(size_t) combPos] = (float) y;
-            if (k == chans - 1) combPos = (combPos + 1) & (kCombSize - 1);
+            if (k == chans - 1) combPos = (combPos + 1) % size;
             return std::tanh (y * (1.0 - combFb) * 1.5);
         }
         inline void advance() noexcept
@@ -405,7 +474,6 @@ private:
             ++pos;
             if (pos >= len + tailLen) active = false;
         }
-        int tailLen = 0;
     };
 
     void startVoice (int c) noexcept
@@ -493,45 +561,64 @@ private:
             const double pitch = std::clamp ((double) p.pitchSt + j * p.pitchStepSt, -24.0, 24.0);
             if (j < 4) lastBounceMs[(size_t) j] = std::max (kMinDelayMs, at);
             lastBounceCount = j + 1;
-            startOne (onset, c, std::max (kMinDelayMs, at), std::pow (10.0, relDb / 20.0), std::pow (0.85, j), std::exp2 (pitch / 12.0), macroEnv);
+            const double var = std::clamp ((double) p.variation, 0.0, 1.0);   // micro-variazioni: mai due colpi identici
+            const double vCents = (rnd() * 2.0 - 1.0) * 8.0 * var, vDb = (rnd() * 2.0 - 1.0) * 0.8 * var, vCut = 1.0 + (rnd() * 2.0 - 1.0) * 0.05 * var;
+            startOne (onset, c, std::max (kMinDelayMs, at), std::pow (10.0, (relDb + vDb) / 20.0), std::pow (0.85, j),
+                      std::exp2 ((pitch + vCents * 0.01) / 12.0), macroEnv, vCut);
         }
     }
 
-    void startOne (int64_t onset, int c, double atMs, double gain, double shrink, double rate, double envMul) noexcept
+    void startOne (int64_t onset, int c, double atMs, double gain, double shrink, double rate, double envMul, double cutMul) noexcept
     {
         // voce libera, altrimenti la più vecchia
         Voice* v = nullptr;
         for (auto& vv : voices) if (! vv.active) { v = &vv; break; }
         if (v == nullptr) { v = &voices[0]; for (auto& vv : voices) if (vv.born < v->born) v = &vv; }
 
-        int64_t outStart = onset + (int64_t) std::llround (atMs * 0.001 * sr);
+        // pre-roll di 1.5 ms prima del colpo (la dissolvenza sta lì, non sul transiente) e, col drive,
+        // compensazione della latenza dell'oversampling: il transiente esce comunque esattamente al Delay
+        const bool drv = p.driven;
+        const int preroll = std::max (2, (int) (0.0015 * sr));
+        const int osLat = drv ? (int) std::lround (Oversampler4x::kLatencyBase) : 0;
+        int64_t outStart = onset + (int64_t) std::llround (atMs * 0.001 * sr) - preroll - osLat;
+        const int64_t srcStart = onset - (int64_t) std::llround (preroll * rate);
         if (outStart <= now) outStart = now + 1;   // non si può suonare nel passato
 
-        int len = std::max (8, (int) std::llround (std::clamp ((double) p.lengthMs, 5.0, kMaxLengthMs) * shrink * 0.001 * sr));
+        int len = preroll + std::max (8, (int) std::llround (std::clamp ((double) p.lengthMs, 5.0, kMaxLengthMs) * shrink * 0.001 * sr));
         if (rate > 1.0)   // pitch in su: la copia legge più in fretta, non deve superare l'audio già arrivato
-            len = std::max (8, std::min (len, (int) ((double) (outStart - onset - 2) / (rate - 1.0))));
-        if (outStart - onset + (int64_t) (len * rate) > (int64_t) ringSize - 16) return;   // troppo lontano per il buffer
+            len = std::max (preroll + 8, std::min (len, (int) ((double) (outStart - srcStart - 4) / (rate - 1.0))));
+        if (outStart - srcStart + (int64_t) (len * rate) > (int64_t) ringSize - 16) return;   // troppo lontano per il buffer
 
         v->active = true;
         v->born = now;
-        v->srcStart = onset;
+        v->srcStart = srcStart;
         v->outStart = outStart;
         v->gain = gain;
         v->rate = rate;
         v->len = len;
-        v->attack = std::max (1, (int) (0.0005 * sr));
-        v->release = std::max (1, (int) (v->len * 0.35));
+        v->attack = preroll;
+        v->decayK = 1.5;
+        v->normDone = false;
+        v->peakIn = 1.0;
         v->tailLen = tailSamples;
         v->envTime = std::max (1, (int) (std::max (1.0f, p.envTimeMs) * shrink * 0.001 * sr));
-        v->cutLo = std::clamp ((double) p.cutoffHz * shrink, 40.0, 18000.0);   // i rimbalzi dopo sono più chiusi
-        v->octaves = std::clamp ((double) p.envAmount * envMul, 0.0, 1.0) * 8.0;
+        v->envAtk = preroll + std::max (1, (int) (0.002 * sr));   // il filtro si apre in 2 ms, sul transiente
+        v->envFollow = p.envFollow;
+        v->slope24 = p.slope24;
+        v->cutLo = std::clamp ((double) p.cutoffHz * shrink * cutMul, 40.0, 18000.0);   // i rimbalzi dopo sono più chiusi
+        // escursione: 18% = ~3 ottave, 100% = 10 ottave
+        v->octaves = 10.0 * std::pow (std::clamp ((double) p.envAmount * envMul, 0.0, 1.0), 0.7);
         v->kRes = 2.0 - 1.9 * std::clamp ((double) p.resonance, 0.0, 1.0);   // k = 1/Q: 2 (Q 0.5) .. 0.1 (Q 10)
-        v->driven = p.driven;
-        v->driveType = std::clamp (p.driveType, 0, 3);
+        v->resComp = std::min (1.0, std::sqrt (v->kRes / 1.4142));             // la risonanza non fa saltare il volume
+        v->driven = drv;
+        v->character = std::clamp ((double) p.character, 0.0, 1.0);
+        v->osFs = sr * 4.0;
+        v->driveType = std::clamp (p.driveType, 0, 11);
         v->filterType = std::clamp (p.filterType, 0, 3);
         v->chans = c;
         v->resAmt = std::clamp ((double) p.resonance, 0.0, 1.0);
-        v->combPeriod = std::clamp (sr / std::clamp ((double) p.keyHz, 40.0, 2000.0), 2.0, (double) Voice::kCombSize - 2);
+        // -0.67 campioni: il ritardo di fase dello smorzamento nel ciclo, così la nota resta intonata
+        v->combPeriod = std::clamp (sr / std::clamp ((double) p.keyHz, 40.0, 2000.0) - 0.67, 2.0, (double) v->combBuf[0].size() - 2);
         v->combFb = 0.6 + 0.3 * std::clamp ((double) p.driveDb / 36.0, 0.0, 1.0);   // più drive = più risonanza metallica
         v->fadeOut = std::max (1, (int) (0.01 * sr));
         if (v->driven && v->driveType == 3)   // il Metal risuona: coda finché il pettine scende di ~60 dB (max 400 ms)
@@ -541,14 +628,20 @@ private:
         }
         v->combPos = 0;
         v->gDrive = dbToGain (std::clamp ((double) p.driveDb, 0.0, 36.0));
-        v->normDrive = 1.0 / std::tanh (v->gDrive);
+        const double lc = std::clamp ((double) p.lowCutHz, 120.0, 500.0);
         for (int k = 0; k < kMaxCh; ++k)
         {
-            v->hp[(size_t) k].set (sr, std::clamp ((double) p.lowCutHz, 100.0, 500.0));
+            v->hp[(size_t) k].set (sr, lc);
             v->hp[(size_t) k].reset();
-            v->lp[(size_t) k].reset();
+            v->preHp[(size_t) k].set (sr, lc * 0.6);
+            v->preHp[(size_t) k].reset();
+            for (auto& f : v->lp[(size_t) k]) f.reset();
             for (auto& f : v->fmt[(size_t) k]) f.reset();
-            v->combBuf[(size_t) k].fill (0.0f);
+            std::fill (v->combBuf[(size_t) k].begin(), v->combBuf[(size_t) k].end(), 0.0f);
+            v->os[(size_t) k].reset();
+            v->fst[(size_t) k] = fold::State();
+            v->fst[(size_t) k].lockWant = (float) (std::clamp ((double) p.keyHz, 40.0, 2000.0) * 2.0);   // Metal Lock un'ottava sopra la Key
+            v->damp[k] = 0.0f;
         }
         // pos = now - outStart (negativo: la voce aspetta il suo momento); render al campione t usa t - outStart
         v->pos = (int) (now - outStart);
@@ -595,6 +688,6 @@ private:
     int64_t now = 0, hits = 0;
     int pending = -1, confirmSamples = 192;
     double pendingMax = 0, hitRef = 0, hitRefDecay = 0.99999;
-    double levelSm = 0.5, levelCoef = 0.999;
+    double levelSm = 0.5, levelCoef = 0.999, soloSm = 0.0, soloCoef = 0.999;
 };
 } // namespace bounce

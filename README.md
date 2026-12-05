@@ -24,11 +24,14 @@ Mostra l'ultimo kick (grigio) con il suo palleggio (arancio) sulla griglia del p
 | Offset | Spostamento fine del palleggio a orecchio, ±20 ms (vale anche a tempo) |
 | Length | Durata della copia del punch, 5–250 ms |
 | Source | Clean = punch pulito, Driven = punch saturato |
-| Drive Type | Soft (morbida), Hard (clip), Fold (ripiegata), Metal (piega + risuonatore accordato su Key: metallico ma sempre in tonalità) |
+| Drive Type | I modelli di FORGE KICK con oversampling 4x: Soft, Hard, Fold, Metal (Key), Tri Fold, Laser, Diode, Rectify, Fuzz, Crush, Ring Metal, Metal Lock |
+| Character | Colore del modello di distorsione |
 | Key | Tonalità del Metal (nota da C a B) |
 | Drive | Quantità di saturazione del solo palleggio (con Source = Driven); nel Metal anche quanto risuona |
-| Low Cut | Sotto questa frequenza il palleggio è vuoto, 100–500 Hz |
+| Low Cut | Sotto questa frequenza il palleggio è vuoto, 120–500 Hz (24 dB/ott Linkwitz-Riley, niente rimbombo) |
 | Filter Type | Low Pass, Band Pass, High Pass risonante, Formant (vocale che passa da O ad A con l'envelope) |
+| Slope | 12 o 24 dB/ottava (24 = più rotondo e analogico) |
+| Env Mode | Follow = si apre sul colpo e richiude (come l'envelope di Auto Filter); Open = si apre e basta |
 | Cutoff | Frequenza di partenza del filtro (filtro chiuso) |
 | Env Amount | Quanto si apre il filtro (100% = 8 ottave) |
 | Env Time | In quanto tempo si apre |
@@ -42,6 +45,7 @@ Mostra l'ultimo kick (grigio) con il suo palleggio (arancio) sulla griglia del p
 | Pitch | Pitch di tutto il palleggio, in semitoni |
 | Pitch Step | Semitoni aggiunti a ogni rimbalzo successivo |
 | Swing | Ritarda i rimbalzi che cadono sui sedicesimi in levare (100% = terzina) |
+| Variation | Micro-variazioni per colpo (pitch, livello, tono): mai due rimbalzi identici |
 | Humanize | Spostamento casuale del timing, ±ms |
 | BOUNCE Macro | 50% neutra; sopra = più rimbalzi, più forte, filtro più aperto; sotto = il contrario |
 | Steps (16) | Sequencer sui sedicesimi della battuta: clic acceso/spento, trascina = probabilità. Con il trasporto fermo suona sempre |
