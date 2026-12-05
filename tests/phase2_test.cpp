@@ -1,6 +1,7 @@
 // Test Fase 2: multi-bounce con curva pallina, decay, pitch, sequencer a 16 step, swing, humanize, macro.
 #include "../Source/BounceEngine.h"
 #include <chrono>
+#include <cstdlib>
 #include <cstdio>
 #include <vector>
 
@@ -178,7 +179,8 @@ int main()
         for (size_t s0 = 0; s0 < L.size(); s0 += 512) { float* ch[2] = { L.data() + s0, R.data() + s0 }; e.process (ch, 2, (int) std::min<size_t> (512, L.size() - s0)); }
         const double cpu = std::chrono::duration<double> (std::chrono::steady_clock::now() - t0).count() / 20.0 * 100.0;
         std::printf ("     caso estremo (sedicesimi, 4 rimbalzi, 250 ms, Driven, stereo 48 kHz): %.1f%% di un core\n", cpu);
-        check (cpu < 30.0, "CPU limitata nel caso estremo (prima della correzione: ~64%)");
+        if (std::getenv ("CI") == nullptr) check (cpu < 30.0, "CPU limitata nel caso estremo (prima della correzione: ~64%)");
+        else std::printf ("     (in CI la CPU si misura soltanto: le macchine condivise non sono affidabili per i tempi)\n");
     }
     std::printf (fails ? "\nPROBLEMI: %d\n" : "\nTUTTO OK\n", fails);
     return fails ? 1 : 0;
