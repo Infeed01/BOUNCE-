@@ -1,5 +1,8 @@
 #include "PluginProcessor.h"
 #include "PluginEditor.h"
+#if ! BOUNCE_NO_WEBVIEW
+ #include "WebEditor.h"
+#endif
 
 using namespace juce;
 
@@ -153,6 +156,7 @@ void BounceProcessor::processBlock (AudioBuffer<float>& buffer, MidiBuffer&)
     engine.setParams (p);
 
     engine.process (buffer.getArrayOfWritePointers(), buffer.getNumChannels(), buffer.getNumSamples());
+    hitCountUi.store (engine.totalHits());
 }
 
 void BounceProcessor::getStateInformation (MemoryBlock& destData)
@@ -171,8 +175,11 @@ void BounceProcessor::setStateInformation (const void* data, int sizeInBytes)
 
 AudioProcessorEditor* BounceProcessor::createEditor()
 {
-    // Editor provvisorio: display del palleggio sulla griglia + controlli. La grafica INFEED arriva nella Fase 3.
-    return new BounceEditor (*this);
+   #if BOUNCE_NO_WEBVIEW
+    return new BounceEditor (*this);   // editor nativo (test e piattaforme senza WebView)
+   #else
+    return new WebEditor (*this);      // interfaccia INFEED (Fase 3)
+   #endif
 }
 
 // ---------------------------------------------------------------- preset di fabbrica

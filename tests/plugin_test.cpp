@@ -1,6 +1,7 @@
 // Test del plugin completo senza DAW: parametri, delay a tempo, salvataggio/ricarica, mono e stereo.
 #include "../Source/PluginProcessor.h"
 #include "../Source/PluginEditor.h"
+#include "../Source/UiBridge.h"
 #include <cstdio>
 
 static void setP (BounceProcessor& p, const char* id, float v)
@@ -120,6 +121,22 @@ int main()
         juce::File f ("/tmp/bounce/editor.png"); f.deleteFile();
         juce::FileOutputStream os (f); juce::PNGImageFormat().writeImageToStream (img, os);
         check (img.isValid(), "editor disegnato");
+    }
+    {
+        // ponte dell'interfaccia web: init, tick con l'istantanea, messaggi dalla pagina
+        BounceProcessor p;
+        UiBridge br (p);
+        const auto init = br.makeInit();
+        firstBounceSample (p, 2);
+        const auto tick = br.makeTick();
+        juce::File ("/tmp/bounce/init.json").replaceWithText (juce::JSON::toString (init, true));
+        juce::File ("/tmp/bounce/tick.json").replaceWithText (juce::JSON::toString (tick, true));
+        check (init["params"].size() > 40 && init["presets"].size() == 2 && tick.hasProperty ("snap") && tick["snap"]["in"].size() > 100, "ponte web: init e istantanea");
+        juce::DynamicObject::Ptr m = new juce::DynamicObject(); m->setProperty ("t", "set"); m->setProperty ("id", "length"); m->setProperty ("n", 0.0);
+        br.handle (juce::var (m.get()));
+        juce::DynamicObject::Ptr pr = new juce::DynamicObject(); pr->setProperty ("t", "preset"); pr->setProperty ("i", 1);
+        br.handle (juce::var (pr.get()));
+        check ((int) p.apvts.getRawParameterValue ("pitch")->load() == 0, "ponte web: set e preset dalla pagina");
     }
     std::printf (fails ? "\nPROBLEMI: %d\n" : "\nTUTTO OK\n", fails);
     return fails ? 1 : 0;

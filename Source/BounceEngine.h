@@ -522,7 +522,8 @@ private:
             const double r = 1.0 - 0.6 * std::clamp ((double) p.ball, 0.0, 1.0);
             double span = 0, sp = p.delayMs;
             for (int j = 0; j < std::clamp (p.bounces + 1, 1, 4); ++j) { span += sp; sp *= r; }
-            const double winMs = std::clamp (span + p.lengthMs + 80.0, 150.0, kCapMaxMs - kCapPreMs);
+            // fine cattura subito dopo il palleggio: lo schermo si aggiorna quasi in tempo reale
+            const double winMs = std::clamp (span + p.lengthMs + 20.0, 120.0, kCapMaxMs - kCapPreMs);
             capEnd = std::min<int64_t> (capStart + capMax - 1, onset + (int64_t) (winMs * 0.001 * sr));
             capDelayMs = std::clamp ((double) p.delayMs, kMinDelayMs, kMaxDelayMs);
         }
