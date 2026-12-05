@@ -39,12 +39,17 @@ public:
     // per i test: delay effettivo in ms con un certo BPM
     double delayMsFor (double bpm) const;
 
+    // display: ultimo kick catturato e tempo del progetto
+    bool getSnapshot (bounce::Snapshot& dst, uint32_t lastSeq) const { return engine.copySnapshot (dst, lastSeq); }
+    double getBpm() const { return bpmForUi.load(); }
+
     juce::AudioProcessorValueTreeState apvts;
 
 private:
     float param (const char* id) const { return apvts.getRawParameterValue (id)->load(); }
     bounce::Engine engine;
     double lastBpm = 140.0;
+    std::atomic<double> bpmForUi { 140.0 };
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (BounceProcessor)
 };

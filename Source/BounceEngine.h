@@ -8,6 +8,7 @@
 //   -> livello -> sommato al segnale dry, che passa INTATTO (latenza zero, fase del kick invariata).
 
 #include <algorithm>
+#include <atomic>
 #include <array>
 #include <cmath>
 #include <cstdint>
@@ -34,6 +35,7 @@ struct Params
     float levelDb     = -6.0f;    // volume del palleggio
     float sensitivity = 0.5f;     // 0..1 rilevamento colpi
     bool  solo        = false;    // ascolta solo il palleggio (per tararlo)
+    float bpm         = 140.0f;   // tempo del progetto, solo per il display
 };
 
 // ------------------------------------------------------------------ filtri
@@ -144,6 +146,16 @@ private:
     float thrScale = 1.0f, ratioScale = 1.0f;
 };
 
+// ------------------------------------------------------------------ istantanea per il display
+// L'ultimo kick (canale 1) e il suo palleggio, dall'inizio del colpo in poi, per disegnarli sulla griglia.
+struct Snapshot
+{
+    std::vector<float> in, wet;   // campioni dall'inizio del colpo - preMs
+    int n = 0;                    // campioni validi
+    double sr = 48000, preMs = 5, delayMs = 0, lengthMs = 0, bpm = 140;
+    uint32_t seq = 0;             // cresce a ogni nuovo colpo catturato
+};
+
 // ------------------------------------------------------------------ motore
 class Engine
 {
@@ -160,6 +172,9 @@ public:
         while (ringSize < need) ringSize <<= 1;
         for (auto& r : ring) r.assign ((size_t) ringSize, 0.0f);
         hpRing.assign ((size_t) ringSize, 0.0f);
+        wetRing.assign ((size_t) ringSize, 0.0f);
+        capMax = (int) (sr * kCapMaxMs * 0.001) + 8;
+        for (auto& b : snaps) { b.in.assign ((size_t) capMax, 0.0f); b.wet.assign ((size_t) capMax, 0.0f); b.sr = sr; }
         mask = ringSize - 1;
         det.prepare (sr);
         det.setSensitivity (p.sensitivity);
@@ -175,6 +190,8 @@ public:
     {
         for (auto& r : ring) std::fill (r.begin(), r.end(), 0.0f);
         std::fill (hpRing.begin(), hpRing.end(), 0.0f);
+        std::fill (wetRing.begin(), wetRing.end(), 0.0f);
+        capEnd = -1;
         for (auto& v : voices) v.active = false;
         det.reset();
         pending = -1; pendingMax = 0; hitRef = 0;
@@ -235,7 +252,9 @@ public:
                 for (auto& v : voices) if (v.active) wet += v.render (*this, k);
                 const float dry = ch[k][i];
                 ch[k][i] = (float) ((p.solo ? 0.0 : (double) dry) + wet * levelSm);
+                if (k == 0) wetRing[(size_t) (now & mask)] = (float) (wet * levelSm);
             }
+            if (capEnd >= 0 && now >= capEnd) finishCapture();
             for (auto& v : voices) if (v.active) v.advance();
             ++now;
         }
@@ -243,6 +262,23 @@ public:
     }
 
     int64_t totalHits() const noexcept { return hits; }
+
+    // per il display (thread della grafica): copia l'ultima istantanea se è nuova rispetto a lastSeq
+    bool copySnapshot (Snapshot& dst, uint32_t lastSeq) const
+    {
+        for (int attempt = 0; attempt < 3; ++attempt)
+        {
+            const uint32_t s0 = snapSeq.load (std::memory_order_acquire);
+            if (s0 == lastSeq || s0 == 0) return false;
+            const auto& src = snaps[(size_t) (s0 & 1u)];
+            dst.n = src.n; dst.sr = src.sr; dst.preMs = src.preMs; dst.delayMs = src.delayMs; dst.lengthMs = src.lengthMs; dst.bpm = src.bpm;
+            dst.in.assign (src.in.begin(), src.in.begin() + src.n);
+            dst.wet.assign (src.wet.begin(), src.wet.begin() + src.n);
+            dst.seq = s0;
+            if (snapSeq.load (std::memory_order_acquire) == s0) return true;   // nessuna scrittura nel frattempo
+        }
+        return false;
+    }
     // ultimo inizio di colpo trovato (in campioni assoluti), per i test
     int64_t lastOnset = -1;
 
@@ -383,6 +419,13 @@ private:
         }
         if (onset < 0) onset = 0;
         lastOnset = onset;
+        if (capEnd < 0)   // cattura per il display: dall'inizio del colpo fino a dopo il palleggio
+        {
+            capStart = onset - (int64_t) (kCapPreMs * 0.001 * sr);
+            const double winMs = std::clamp ((double) p.delayMs + p.lengthMs + 80.0, 150.0, kCapMaxMs - kCapPreMs);
+            capEnd = std::min<int64_t> (capStart + capMax - 1, onset + (int64_t) (winMs * 0.001 * sr));
+            capDelayMs = std::clamp ((double) p.delayMs, kMinDelayMs, kMaxDelayMs);
+        }
 
         // voce libera, altrimenti la più vecchia
         Voice* v = nullptr;
@@ -432,6 +475,30 @@ private:
         // pos = now - outStart (negativo: la voce aspetta il suo momento); render al campione t usa t - outStart
         v->pos = (int) (now - outStart);
     }
+
+    void finishCapture() noexcept
+    {
+        const uint32_t next = snapSeq.load (std::memory_order_relaxed) + 1;
+        auto& b = snaps[(size_t) (next & 1u)];
+        const int n = (int) std::min<int64_t> (capMax, capEnd - capStart + 1);
+        for (int j = 0; j < n; ++j)
+        {
+            const int64_t idx = capStart + j;
+            b.in[(size_t) j]  = idx >= 0 ? ring[0][(size_t) (idx & mask)] : 0.0f;
+            b.wet[(size_t) j] = idx >= 0 ? wetRing[(size_t) (idx & mask)] : 0.0f;
+        }
+        b.n = n; b.sr = sr; b.preMs = kCapPreMs; b.delayMs = capDelayMs; b.lengthMs = p.lengthMs; b.bpm = p.bpm;
+        snapSeq.store (next, std::memory_order_release);
+        capEnd = -1;
+    }
+
+    static constexpr double kCapPreMs = 5.0, kCapMaxMs = 750.0;
+    std::vector<float> wetRing;
+    std::array<Snapshot, 2> snaps;
+    std::atomic<uint32_t> snapSeq { 0 };
+    int64_t capStart = 0, capEnd = -1;
+    int capMax = 0;
+    double capDelayMs = 0;
 
     Params p;
     double sr = 44100.0;

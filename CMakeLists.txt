@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.22)
-project(BOUNCE VERSION 0.2.0)
+project(BOUNCE VERSION 0.3.0)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -35,7 +35,7 @@ juce_add_plugin(Bounce
     AU_MAIN_TYPE kAudioUnitType_Effect
     VST3_CATEGORIES Fx)
 
-target_sources(Bounce PRIVATE Source/PluginProcessor.cpp)
+target_sources(Bounce PRIVATE Source/PluginProcessor.cpp Source/PluginEditor.cpp)
 
 target_compile_definitions(Bounce PUBLIC
     JUCE_WEB_BROWSER=0
@@ -54,7 +54,7 @@ target_link_libraries(Bounce
 option(BOUNCE_TESTS "Build offline plugin test" OFF)
 if(BOUNCE_TESTS)
     juce_add_console_app(BouncePluginTest PRODUCT_NAME "BouncePluginTest")
-    target_sources(BouncePluginTest PRIVATE tests/plugin_test.cpp Source/PluginProcessor.cpp)
+    target_sources(BouncePluginTest PRIVATE tests/plugin_test.cpp Source/PluginProcessor.cpp Source/PluginEditor.cpp)
     target_compile_definitions(BouncePluginTest PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JucePlugin_Name="BOUNCE")
     target_link_libraries(BouncePluginTest PRIVATE juce::juce_audio_processors)
 endif()

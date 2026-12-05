@@ -1,4 +1,5 @@
 #include "PluginProcessor.h"
+#include "PluginEditor.h"
 
 using namespace juce;
 
@@ -90,6 +91,7 @@ void BounceProcessor::processBlock (AudioBuffer<float>& buffer, MidiBuffer&)
     if (auto* ph = getPlayHead())
         if (auto pos = ph->getPosition())
             if (auto bpm = pos->getBpm()) lastBpm = *bpm;
+    bpmForUi.store (lastBpm);
 
     bounce::Params p;
     p.delayMs     = (float) delayMsFor (lastBpm);
@@ -107,6 +109,7 @@ void BounceProcessor::processBlock (AudioBuffer<float>& buffer, MidiBuffer&)
     p.levelDb     = param ("level");
     p.sensitivity = param ("sensitivity") * 0.01f;
     p.solo        = param ("solo") > 0.5f;
+    p.bpm         = (float) lastBpm;
     engine.setParams (p);
 
     engine.process (buffer.getArrayOfWritePointers(), buffer.getNumChannels(), buffer.getNumSamples());
@@ -128,8 +131,8 @@ void BounceProcessor::setStateInformation (const void* data, int sizeInBytes)
 
 AudioProcessorEditor* BounceProcessor::createEditor()
 {
-    // Fase 1: solo il suono. L'interfaccia vera arriva nella Fase 3; intanto l'editor generico di JUCE.
-    return new GenericAudioProcessorEditor (*this);
+    // Editor provvisorio: display del palleggio sulla griglia + controlli. La grafica INFEED arriva nella Fase 3.
+    return new BounceEditor (*this);
 }
 
 AudioProcessor* JUCE_CALLTYPE createPluginFilter() { return new BounceProcessor(); }

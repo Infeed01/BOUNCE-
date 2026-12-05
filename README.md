@@ -2,7 +2,11 @@
 
 Il plugin del palleggio di INFEED: per ogni kick crea una copia del punch senza sub, accorciata e filtrata con un passa basso che si apre, e la piazza a tempo tra punch e sub. VST3 e AU per macOS (Apple Silicon e Intel).
 
-**Fase 1: solo motore audio.** L'interfaccia è quella generica di JUCE; la grafica arriva nella Fase 3.
+**Interfaccia provvisoria:** display del palleggio sulla griglia + controlli. La grafica INFEED arriva nella Fase 3.
+
+## Display
+
+Mostra l'ultimo kick (grigio) con il suo palleggio (arancio) sulla griglia del progetto (BPM di Ableton): 1/64, 1/32, 1/16, 1/8 e terzine (blu tratteggiate). La linea arancio è dove cadrà il prossimo palleggio. Trascinandola si sposta: si aggancia alla griglia (a tempo: alla divisione più vicina), con Cmd si sposta libero, doppio clic azzera l'Offset.
 
 ## Garanzie
 

@@ -1,5 +1,6 @@
 // Test del plugin completo senza DAW: parametri, delay a tempo, salvataggio/ricarica, mono e stereo.
 #include "../Source/PluginProcessor.h"
+#include "../Source/PluginEditor.h"
 #include <cstdio>
 
 static void setP (BounceProcessor& p, const char* id, float v)
@@ -78,6 +79,34 @@ int main()
         BounceProcessor p;
         check (p.getLatencySamples() == 0, "latenza zero");
         check (p.apvts.getParameter ("level")->getCurrentValueAsText() == "-6.0 dB", "default Bounce Level -6 dB");
+    }
+    {
+        // display: dopo qualche kick c'è un'istantanea con kick e palleggio
+        BounceProcessor p;
+        firstBounceSample (p, 2);
+        bounce::Snapshot sn;
+        const bool got = p.getSnapshot (sn, 0);
+        float wetPeak = 0; for (int i = 0; i < sn.n; ++i) wetPeak = std::max (wetPeak, std::abs (sn.wet[(size_t) i]));
+        check (got && sn.n > 0 && wetPeak > 0.01f && std::abs (sn.delayMs - p.delayMsFor (140)) < 0.01, "display: istantanea del colpo con il palleggio");
+
+        // trascinamento: a tempo si aggancia alla divisione più vicina
+        BounceEditor ed (p);
+        auto v = [&] (const char* id) { return p.apvts.getRawParameterValue (id)->load(); };
+        ed.getDisplay().applyDragTo (60000.0 / 140 / 4 + 3.0, false);      // vicino a 1/16
+        check (BounceProcessor::syncNames()[(int) v ("delaySync")] == "1/16" && v ("offset") == 0.0f, "trascina a tempo: aggancio a 1/16");
+        ed.getDisplay().applyDragTo (60000.0 / 140 / 8 + 4.0, true);       // 1/32 + 4 ms libero
+        check (BounceProcessor::syncNames()[(int) v ("delaySync")] == "1/32" && std::abs (v ("offset") - 4.0f) < 0.2f, "trascina con Cmd: 1/32 + 4 ms");
+        setP (p, "sync", 0);
+        ed.getDisplay().applyDragTo (37.0, false);                         // griglia in ms: 1/64 = 26.8, 1/32T = 35.7
+        check (std::abs (v ("delayMs") - 60000.0f / 140 / 12) < 0.3f, "trascina in ms: aggancio alla terzina 1/32T");
+        setP (p, "sync", 1); setP (p, "delaySync", 2); setP (p, "offset", 0);
+
+        // immagine dell'editor per controllo visivo
+        ed.setBounds (0, 0, ed.getWidth(), ed.getHeight());
+        auto img = ed.createComponentSnapshot (ed.getLocalBounds(), true, 1.0f);
+        juce::File f ("/tmp/bounce/editor.png"); f.deleteFile();
+        juce::FileOutputStream os (f); juce::PNGImageFormat().writeImageToStream (img, os);
+        check (img.isValid(), "editor disegnato");
     }
     std::printf (fails ? "\nPROBLEMI: %d\n" : "\nTUTTO OK\n", fails);
     return fails ? 1 : 0;
