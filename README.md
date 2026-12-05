@@ -16,7 +16,7 @@ Mostra l'ultimo kick (grigio) con il suo palleggio (arancio) sulla griglia del p
 
 ## Preset
 
-- **INFEED Classic** (suono di partenza): il palleggio a mano di Matteo, misurato sul suo kick: un'ottava sotto il punch, scuro, lungo, che cresce col filtro che si apre al 14%.
+- **INFEED Classic** (suono di partenza): il palleggio a mano di Matteo, misurato sul suo kick: un'ottava sotto il punch, scuro, lungo, che cresce col filtro che si apre al 14%, a 1/8.
 - **INFEED Classic Up**: stessa forma, sulla nota del punch.
 
 ## Controlli

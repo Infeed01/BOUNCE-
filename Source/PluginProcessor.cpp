@@ -30,7 +30,7 @@ AudioProcessorValueTreeState::ParameterLayout BounceProcessor::createLayout()
 
     // Timing
     p.push_back (std::make_unique<AudioParameterBool> (ParameterID { "sync", 1 }, "Sync", true));
-    p.push_back (std::make_unique<AudioParameterChoice> (ParameterID { "delaySync", 1 }, "Delay (Sync)", syncNames(), 1));
+    p.push_back (std::make_unique<AudioParameterChoice> (ParameterID { "delaySync", 1 }, "Delay (Sync)", syncNames(), 8));   // 1/8: il palleggio classico di INFEED
     p.push_back (std::make_unique<F> (ParameterID { "delayMs", 1 }, "Delay (ms)", skewed (8.0f, 600.0f, 60.0f), 45.0f, ms));
     p.push_back (std::make_unique<F> (ParameterID { "offset", 1 }, "Offset", NormalisableRange<float> (-20.0f, 20.0f, 0.1f), 0.0f,
                                       A().withLabel ("ms").withStringFromValueFunction ([] (float v, int) { return (v > 0 ? "+" : "") + String (v, 1) + " ms"; })));
@@ -176,15 +176,15 @@ AudioProcessorEditor* BounceProcessor::createEditor()
 }
 
 // ---------------------------------------------------------------- preset di fabbrica
-// Tarati sul palleggio a mano di Matteo (analisi del 5/12): B = INFEED Classic, A = INFEED Classic Up.
+// Tarati sul palleggio a mano di Matteo (analisi del 5/12): B = INFEED Classic, A = INFEED Classic Up. Delay 1/8 (indicazione di Matteo).
 const std::vector<BounceProcessor::Preset>& BounceProcessor::factoryPresets()
 {
     static const std::vector<Preset> presets {
-        { "INFEED Classic", { { "sync", 1 }, { "delaySync", 1 }, { "offset", 0 }, { "length", 60 }, { "source", 0 }, { "lowCut", 120 },
+        { "INFEED Classic", { { "sync", 1 }, { "delaySync", 8 }, { "offset", 0 }, { "length", 60 }, { "source", 0 }, { "lowCut", 120 },
                               { "filterType", 0 }, { "slope", 1 }, { "envMode", 1 }, { "cutoff", 70 }, { "envAmount", 14 }, { "envTime", 25 },
                               { "resonance", 20 }, { "level", 8 }, { "tail", 25 }, { "pitch", -12 }, { "pitchStep", 0 }, { "bounces", 1 },
                               { "variation", 30 }, { "macro", 50 }, { "solo", 0 } } },
-        { "INFEED Classic Up", { { "sync", 1 }, { "delaySync", 1 }, { "offset", 4 }, { "length", 80 }, { "source", 0 }, { "lowCut", 120 },
+        { "INFEED Classic Up", { { "sync", 1 }, { "delaySync", 8 }, { "offset", 0 }, { "length", 80 }, { "source", 0 }, { "lowCut", 120 },
                                  { "filterType", 0 }, { "slope", 1 }, { "envMode", 1 }, { "cutoff", 100 }, { "envAmount", 18 }, { "envTime", 15 },
                                  { "resonance", 20 }, { "level", 6 }, { "tail", 0 }, { "pitch", 0 }, { "pitchStep", 0 }, { "bounces", 1 },
                                  { "variation", 30 }, { "macro", 50 }, { "solo", 0 } } } };

@@ -45,8 +45,8 @@ int main()
         BounceProcessor p; setP (p, "solo", 1);
         const int first = firstBounceSample (p, 2);
         const double ms = first / 48.0;
-        std::printf ("     palleggio a %.1f ms (atteso 1/32 a 140 BPM = %.1f ms)\n", ms, p.delayMsFor (140));
-        check (std::abs (ms - p.delayMsFor (140)) < 2.0, "delay a tempo 1/32");
+        std::printf ("     palleggio a %.1f ms (atteso a 140 BPM = %.1f ms)\n", ms, p.delayMsFor (140));
+        check (std::abs (ms - p.delayMsFor (140)) < 2.0, "delay a tempo (default 1/8)");
     }
     {
         BounceProcessor p; setP (p, "solo", 1); setP (p, "sync", 0); setP (p, "delayMs", 70);
@@ -79,10 +79,10 @@ int main()
         BounceProcessor p;
         check (p.getLatencySamples() == 0, "latenza zero");
         check (p.apvts.getParameter ("level")->getCurrentValueAsText() == "8.0 dB" && (int) p.apvts.getRawParameterValue ("pitch")->load() == -12
-               && p.apvts.getRawParameterValue ("delaySync")->load() == 1.0f, "default = INFEED Classic (+8 dB, -12 st, 1/32T)");
+               && BounceProcessor::syncNames()[(int) p.apvts.getRawParameterValue ("delaySync")->load()] == "1/8", "default = INFEED Classic (+8 dB, -12 st, 1/8)");
         p.setCurrentProgram (1);
         check (p.getProgramName (1) == "INFEED Classic Up" && (int) p.apvts.getRawParameterValue ("pitch")->load() == 0
-               && std::abs (p.apvts.getRawParameterValue ("offset")->load() - 4.0f) < 0.01f, "preset INFEED Classic Up");
+               && BounceProcessor::syncNames()[(int) p.apvts.getRawParameterValue ("delaySync")->load()] == "1/8", "preset INFEED Classic Up (1/8)");
         p.setCurrentProgram (0);
         check ((int) p.apvts.getRawParameterValue ("pitch")->load() == -12 && std::abs (p.apvts.getRawParameterValue ("cutoff")->load() - 70.0f) < 0.5f, "preset INFEED Classic");
     }
