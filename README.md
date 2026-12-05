@@ -17,6 +17,7 @@ Il plugin del palleggio di INFEED: per ogni kick crea una copia del punch senza 
 | Sync | Delay a tempo con Ableton (On) o in millisecondi (Off) |
 | Delay (Sync) | Divisione: 1/64, 1/32T, 1/32, 1/16T, 1/32D, 1/16, 1/8T, 1/16D, 1/8 |
 | Delay (ms) | Distanza dall'inizio del kick, 8–600 ms (con Sync Off) |
+| Offset | Spostamento fine del palleggio a orecchio, ±20 ms (vale anche a tempo) |
 | Length | Durata della copia del punch, 5–250 ms |
 | Source | Clean = punch pulito, Driven = punch saturato |
 | Drive | Saturazione del solo palleggio (con Source = Driven) |

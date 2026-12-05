@@ -31,6 +31,8 @@ AudioProcessorValueTreeState::ParameterLayout BounceProcessor::createLayout()
     p.push_back (std::make_unique<AudioParameterBool> (ParameterID { "sync", 1 }, "Sync", true));
     p.push_back (std::make_unique<AudioParameterChoice> (ParameterID { "delaySync", 1 }, "Delay (Sync)", syncNames(), 2));
     p.push_back (std::make_unique<F> (ParameterID { "delayMs", 1 }, "Delay (ms)", skewed (8.0f, 600.0f, 60.0f), 45.0f, ms));
+    p.push_back (std::make_unique<F> (ParameterID { "offset", 1 }, "Offset", NormalisableRange<float> (-20.0f, 20.0f, 0.1f), 0.0f,
+                                      A().withLabel ("ms").withStringFromValueFunction ([] (float v, int) { return (v > 0 ? "+" : "") + String (v, 1) + " ms"; })));
     p.push_back (std::make_unique<F> (ParameterID { "length", 1 }, "Length", skewed (5.0f, 250.0f, 40.0f), 40.0f, ms));
     // Sorgente
     p.push_back (std::make_unique<AudioParameterChoice> (ParameterID { "source", 1 }, "Source", StringArray { "Clean", "Driven" }, 0));
@@ -71,8 +73,10 @@ void BounceProcessor::prepareToPlay (double sampleRate, int)
 
 double BounceProcessor::delayMsFor (double bpm) const
 {
-    if (param ("sync") < 0.5f) return param ("delayMs");
-    return syncBeats ((int) param ("delaySync")) * 60000.0 / jlimit (30.0, 400.0, bpm);
+    // Offset: spostamento fine a orecchio (+-20 ms), vale sia a tempo sia in ms
+    const double base = param ("sync") < 0.5f ? (double) param ("delayMs")
+                                              : syncBeats ((int) param ("delaySync")) * 60000.0 / jlimit (30.0, 400.0, bpm);
+    return jmax ((double) bounce::Engine::kMinDelayMs, base + param ("offset"));
 }
 
 void BounceProcessor::processBlock (AudioBuffer<float>& buffer, MidiBuffer&)

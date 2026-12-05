@@ -53,6 +53,16 @@ int main()
         check (std::abs (first / 48.0 - 70.0) < 2.0, "delay libero 70 ms");
     }
     {
+        BounceProcessor p; setP (p, "solo", 1); setP (p, "offset", 10);
+        const double ms = firstBounceSample (p, 2) / 48.0;
+        std::printf ("     con Offset +10: palleggio a %.1f ms (atteso %.1f)\n", ms, 60000.0 / 140 / 8 + 10);
+        check (std::abs (ms - (60000.0 / 140 / 8 + 10)) < 2.0, "Offset +10 ms sul delay a tempo");
+    }
+    {
+        BounceProcessor p; setP (p, "solo", 1); setP (p, "sync", 0); setP (p, "delayMs", 40); setP (p, "offset", -15);
+        check (std::abs (firstBounceSample (p, 2) / 48.0 - 25.0) < 2.0, "Offset -15 ms sul delay in ms");
+    }
+    {
         BounceProcessor p; setP (p, "solo", 1);
         check (firstBounceSample (p, 1) > 0, "funziona in mono");
     }
