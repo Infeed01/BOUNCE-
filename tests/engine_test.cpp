@@ -98,13 +98,15 @@ int main (int argc, char** argv)
     {
         Signal s = makeSignal (type);
         const size_t N = s.x.size();
-        for (int variant = 0; variant < 9; ++variant)
+        for (int variant = 0; variant < 11; ++variant)
         {
             bounce::Params p;               // default del brief
             if (variant == 1) { p.driven = true; p.driveDb = 18; p.envAmount = 0.4f; p.resonance = 0.6f; }
             if (variant == 2) { p.delayMs = 30; p.lengthMs = 120; p.lowCutHz = 100; p.levelDb = 0; }
             if (variant >= 3 && variant <= 5) { p.driven = true; p.driveType = variant - 2; p.driveDb = 24; }   // Hard, Fold, Metal
-            if (variant >= 6) { p.filterType = variant - 5; p.resonance = 0.5f; p.envAmount = 0.35f; }       // Band Pass, High Pass, Formant
+            if (variant == 9) { p.bounces = 4; p.ball = 0.5f; p.pitchSt = -12; p.pitchStepSt = -5; p.levelDb = 0; }   // Fase 2, pitch giù
+            if (variant == 10) { p.bounces = 4; p.ball = 0.3f; p.pitchStepSt = 7; p.driven = true; p.driveType = 3; p.humanizeMs = 4; p.macro = 1; }
+            if (variant >= 6 && variant <= 8) { p.filterType = variant - 5; p.resonance = 0.5f; p.envAmount = 0.35f; }       // Band Pass, High Pass, Formant
 
             // A) campione per campione (per registrare gli inizi trovati)
             bounce::Engine e; e.setParams (p); e.prepare (SR, 2);

@@ -52,6 +52,19 @@ AudioProcessorValueTreeState::ParameterLayout BounceProcessor::createLayout()
     p.push_back (std::make_unique<F> (ParameterID { "sensitivity", 1 }, "Sensitivity", NormalisableRange<float> (0.0f, 100.0f, 0.1f), 50.0f, pct));
     p.push_back (std::make_unique<AudioParameterBool> (ParameterID { "solo", 1 }, "Bounce Solo", false));
 
+    // Fase 2: multi-bounce, pitch, groove, macro
+    auto st = A().withLabel ("st").withStringFromValueFunction ([] (float v, int) { const int n = (int) std::round (v); return (n > 0 ? "+" : "") + String (n) + " st"; });
+    p.push_back (std::make_unique<AudioParameterInt> (ParameterID { "bounces", 1 }, "Bounces", 1, 4, 1));
+    p.push_back (std::make_unique<F> (ParameterID { "decay", 1 }, "Decay", NormalisableRange<float> (-24.0f, 0.0f, 0.1f), -6.0f, db));
+    p.push_back (std::make_unique<F> (ParameterID { "ball", 1 }, "Ball", NormalisableRange<float> (0.0f, 100.0f, 0.1f), 0.0f, pct));
+    p.push_back (std::make_unique<F> (ParameterID { "pitch", 1 }, "Pitch", NormalisableRange<float> (-12.0f, 12.0f, 1.0f), 0.0f, st));
+    p.push_back (std::make_unique<F> (ParameterID { "pitchStep", 1 }, "Pitch Step", NormalisableRange<float> (-12.0f, 12.0f, 1.0f), 0.0f, st));
+    p.push_back (std::make_unique<F> (ParameterID { "swing", 1 }, "Swing", NormalisableRange<float> (0.0f, 100.0f, 0.1f), 0.0f, pct));
+    p.push_back (std::make_unique<F> (ParameterID { "humanize", 1 }, "Humanize", NormalisableRange<float> (0.0f, 10.0f, 0.1f), 0.0f, ms));
+    p.push_back (std::make_unique<F> (ParameterID { "macro", 1 }, "BOUNCE Macro", NormalisableRange<float> (0.0f, 100.0f, 0.1f), 50.0f, pct));
+    for (int i = 1; i <= 16; ++i)
+        p.push_back (std::make_unique<F> (ParameterID { "step" + String (i), 1 }, "Step " + String (i), NormalisableRange<float> (0.0f, 100.0f, 1.0f), 100.0f, pct));
+
     return { p.begin(), p.end() };
 }
 
@@ -60,6 +73,7 @@ BounceProcessor::BounceProcessor()
                                        .withOutput ("Output", AudioChannelSet::stereo(), true)),
       apvts (*this, nullptr, "BOUNCE", createLayout())
 {
+    for (int i = 0; i < 16; ++i) stepParams[(size_t) i] = apvts.getRawParameterValue ("step" + String (i + 1));
 }
 
 bool BounceProcessor::isBusesLayoutSupported (const BusesLayout& l) const
@@ -88,9 +102,14 @@ void BounceProcessor::processBlock (AudioBuffer<float>& buffer, MidiBuffer&)
     ScopedNoDenormals noDenormals;
     for (int c = getTotalNumInputChannels(); c < getTotalNumOutputChannels(); ++c) buffer.clear (c, 0, buffer.getNumSamples());
 
+    bool ppqValid = false;
+    double ppqNow = 0.0;
     if (auto* ph = getPlayHead())
         if (auto pos = ph->getPosition())
+        {
             if (auto bpm = pos->getBpm()) lastBpm = *bpm;
+            if (auto ppq = pos->getPpqPosition(); ppq && pos->getIsPlaying()) { ppqValid = true; ppqNow = *ppq; }
+        }
     bpmForUi.store (lastBpm);
 
     bounce::Params p;
@@ -110,6 +129,17 @@ void BounceProcessor::processBlock (AudioBuffer<float>& buffer, MidiBuffer&)
     p.sensitivity = param ("sensitivity") * 0.01f;
     p.solo        = param ("solo") > 0.5f;
     p.bpm         = (float) lastBpm;
+    p.bounces     = (int) param ("bounces");
+    p.decayDb     = param ("decay");
+    p.ball        = param ("ball") * 0.01f;
+    p.pitchSt     = param ("pitch");
+    p.pitchStepSt = param ("pitchStep");
+    p.swing       = param ("swing") * 0.01f;
+    p.humanizeMs  = param ("humanize");
+    p.macro       = param ("macro") * 0.01f;
+    for (int i = 0; i < 16; ++i) p.steps[(size_t) i] = stepParams[(size_t) i]->load() * 0.01f;
+    p.ppqValid    = ppqValid;
+    p.ppqAtBlock  = ppqNow;
     engine.setParams (p);
 
     engine.process (buffer.getArrayOfWritePointers(), buffer.getNumChannels(), buffer.getNumSamples());

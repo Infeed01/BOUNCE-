@@ -23,6 +23,8 @@ jobs:
           python3 -m pip install --quiet --break-system-packages numpy scipy || python3 -m pip install --quiet numpy scipy
           python3 tests/analyze.py /tmp/bounce | tee /tmp/bounce/report.txt
           grep -q "TUTTO OK" /tmp/bounce/report.txt
+          clang++ -std=c++17 -O2 -o /tmp/bounce/p2 tests/phase2_test.cpp
+          /tmp/bounce/p2
 
       - name: "Configura (Universal, Apple Silicon + Intel)"
         run: cmake -B build -G Xcode -DCMAKE_OSX_ARCHITECTURES="arm64;x86_64" -DCMAKE_OSX_DEPLOYMENT_TARGET=11.0 -DBOUNCE_TESTS=ON

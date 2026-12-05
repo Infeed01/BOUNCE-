@@ -28,6 +28,9 @@ int main()
                 p.resonance = u (rng); p.driven = u (rng) > 0.5f; p.driveDb = u (rng) * 40; p.levelDb = -60 + u (rng) * 72;
                 p.sensitivity = u (rng); p.solo = u (rng) > 0.8f;
                 p.driveType = (int) (u (rng) * 4); p.filterType = (int) (u (rng) * 4); p.keyHz = 100 + u (rng) * 200;
+                p.bounces = 1 + (int) (u (rng) * 4); p.ball = u (rng); p.decayDb = -24 * u (rng); p.pitchSt = -12 + 24 * u (rng); p.pitchStepSt = -12 + 24 * u (rng);
+                p.swing = u (rng); p.humanizeMs = 10 * u (rng); p.macro = u (rng); p.ppqValid = u (rng) > 0.5f; p.ppqAtBlock = u (rng) * 64; p.bpm = 60 + u (rng) * 140;
+                for (auto& st : p.steps) st = u (rng);
                 e.setParams (p);
                 const int n = std::min<int> ((int) (L.size() - s0), 1 + (int) (u (rng) * 2048));
                 float* ch[2] = { L.data() + s0, R.data() + s0 };

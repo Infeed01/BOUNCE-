@@ -34,7 +34,11 @@ Rectangle<float> BounceDisplay::plotArea() const { return getLocalBounds().toFlo
 double BounceDisplay::viewMs() const
 {
     const double target = proc.delayMsFor (proc.getBpm());
-    return jlimit (120.0, 700.0, target + (double) paramValue ("length") + 70.0);
+    const double rr = 1.0 - 0.6 * paramValue ("ball") * 0.01;
+    const int nb = jlimit (1, 4, (int) paramValue ("bounces") + (int) std::lround ((paramValue ("macro") * 0.01 - 0.5) * 4.0));
+    double span = 0, sp = target;
+    for (int j = 0; j < nb; ++j) { span += sp; sp *= rr; }
+    return jlimit (120.0, 700.0, span + (double) paramValue ("length") + 70.0);
 }
 
 float BounceDisplay::msToX (double ms) const
@@ -119,8 +123,22 @@ void BounceDisplay::paint (Graphics& g)
         g.drawText ("Fai suonare il kick: qui compare l'ultimo colpo con il suo palleggio", r, Justification::centred);
     }
 
-    // dove cadrà il prossimo palleggio (impostazioni attuali)
+    // dove cadranno i prossimi rimbalzi (senza humanize/swing): il primo si trascina, gli altri seguono Ball
     const double target = proc.delayMsFor (bpm);
+    {
+        const double rr = 1.0 - 0.6 * paramValue ("ball") * 0.01;
+        const int nb = jlimit (1, 4, (int) paramValue ("bounces") + (int) std::lround ((paramValue ("macro") * 0.01 - 0.5) * 4.0));
+        double t = target, sp = target * rr;
+        for (int j = 1; j < nb; ++j)
+        {
+            t += sp; sp *= rr;
+            const float bx = msToX (t);
+            g.setColour (kBounce.withAlpha (0.55f));
+            g.drawLine (bx, r.getY() + 12, bx, r.getBottom(), 1.2f);
+            g.setFont (FontOptions (10.0f));
+            g.drawText (String (j + 1), Rectangle<float> (bx - 8, r.getY(), 16, 12), Justification::centred);
+        }
+    }
     const float tx = msToX (target);
     g.setColour (kBounce);
     g.drawLine (tx, r.getY(), tx, r.getBottom(), 2.0f);
@@ -207,15 +225,102 @@ void BounceDisplay::mouseDoubleClick (const MouseEvent&)
     repaint();
 }
 
+// ============================================================== sequencer
+StepSequencer::StepSequencer (BounceProcessor& p) : proc (p) { startTimerHz (30); }
+
+juce::RangedAudioParameter* StepSequencer::stepParam (int i) const { return proc.apvts.getParameter ("step" + String (i + 1)); }
+
+void StepSequencer::timerCallback()
+{
+    const int st = proc.getCurrentStep();
+    if (st != shownStep) { shownStep = st; repaint(); }
+}
+
+Rectangle<float> StepSequencer::cell (int i) const
+{
+    auto r = getLocalBounds().toFloat().reduced (10.0f, 6.0f);
+    r.removeFromLeft (90.0f);
+    const float gap = 10.0f, w = (r.getWidth() - 3 * gap) / 16.0f;   // spazio tra i gruppi da 4 (i quarti)
+    return { r.getX() + i * w + (float) (i / 4) * gap + 2.0f, r.getY(), w - 4.0f, r.getHeight() };
+}
+
+int StepSequencer::cellAt (Point<float> pt) const
+{
+    for (int i = 0; i < 16; ++i) if (cell (i).expanded (2.0f, 0.0f).contains (pt)) return i;
+    return -1;
+}
+
+void StepSequencer::paint (Graphics& g)
+{
+    g.fillAll (kBg);
+    g.setColour (kText);
+    g.setFont (FontOptions (12.0f, Font::bold));
+    g.drawText ("STEPS", Rectangle<float> (10, 0, 86, (float) getHeight() / 2), Justification::centredLeft);
+    g.setFont (FontOptions (10.0f));
+    g.setColour (kText.withAlpha (0.5f));
+    g.drawText ("clic / trascina", Rectangle<float> (10, (float) getHeight() / 2, 86, (float) getHeight() / 2 - 4), Justification::topLeft);
+    for (int i = 0; i < 16; ++i)
+    {
+        const auto c = cell (i);
+        const float v = proc.apvts.getRawParameterValue ("step" + String (i + 1))->load() * 0.01f;
+        g.setColour (i % 4 == 0 ? Colour (0xff26262c) : kPlot);
+        g.fillRoundedRectangle (c, 3.0f);
+        if (v > 0.0f)
+        {
+            g.setColour (kBounce.withAlpha (0.35f + 0.65f * v));
+            g.fillRoundedRectangle (c.withTrimmedTop (c.getHeight() * (1.0f - v)), 3.0f);
+        }
+        if (i == shownStep) { g.setColour (Colours::white.withAlpha (0.85f)); g.drawRoundedRectangle (c, 3.0f, 1.5f); }
+        if (v > 0.0f && v < 1.0f)
+        {
+            g.setColour (kText);
+            g.drawText (String ((int) std::round (v * 100)) + "%", c, Justification::centred);
+        }
+    }
+}
+
+void StepSequencer::mouseDown (const MouseEvent& e)
+{
+    dragCell = cellAt (e.position);
+    if (dragCell < 0) return;
+    dragStart = e.position; moved = false;
+    auto* par = stepParam (dragCell);
+    dragStartValue = par->convertFrom0to1 (par->getValue());
+    par->beginChangeGesture();
+}
+
+void StepSequencer::mouseDrag (const MouseEvent& e)
+{
+    if (dragCell < 0) return;
+    const float dy = dragStart.y - e.position.y;
+    if (std::abs (dy) > 3.0f) moved = true;
+    if (! moved) return;
+    auto* par = stepParam (dragCell);
+    const float v = jlimit (0.0f, 100.0f, dragStartValue + dy * 1.5f);
+    par->setValueNotifyingHost (par->convertTo0to1 (v));
+    repaint();
+}
+
+void StepSequencer::mouseUp (const MouseEvent&)
+{
+    if (dragCell < 0) return;
+    auto* par = stepParam (dragCell);
+    if (! moved) par->setValueNotifyingHost (par->convertTo0to1 (dragStartValue > 0.0f ? 0.0f : 100.0f));   // clic: acceso/spento
+    par->endChangeGesture();
+    dragCell = -1;
+    repaint();
+}
+
 // ============================================================== editor
-BounceEditor::BounceEditor (BounceProcessor& p) : AudioProcessorEditor (p), proc (p), display (p)
+BounceEditor::BounceEditor (BounceProcessor& p) : AudioProcessorEditor (p), proc (p), display (p), sequencer (p)
 {
     addAndMakeVisible (display);
+    addAndMakeVisible (sequencer);
 
     for (auto* par : proc.getParameters())
     {
         auto* rp = dynamic_cast<RangedAudioParameter*> (par);
-        if (rp == nullptr) continue;
+        if (rp == nullptr || rp->paramID.startsWith ("step")) continue;   // gli step sono nel sequencer
         Row row;
         row.label = std::make_unique<Label> (String(), rp->getName (40));
         row.label->setColour (Label::textColourId, Colour (0xffd8d8de));
@@ -248,8 +353,8 @@ BounceEditor::BounceEditor (BounceProcessor& p) : AudioProcessorEditor (p), proc
         rows.push_back (std::move (row));
     }
 
-    const int perCol = ((int) rows.size() + 1) / 2;
-    setSize (900, 300 + perCol * 30 + 16);
+    const int perCol = ((int) rows.size() + 2) / 3;
+    setSize (1080, 300 + 64 + perCol * 30 + 16);
 }
 
 BounceEditor::~BounceEditor() = default;
@@ -260,13 +365,14 @@ void BounceEditor::resized()
 {
     auto area = getLocalBounds();
     display.setBounds (area.removeFromTop (300));
+    sequencer.setBounds (area.removeFromTop (64));
     area.reduce (12, 8);
-    const int perCol = ((int) rows.size() + 1) / 2, colW = area.getWidth() / 2;
+    const int perCol = ((int) rows.size() + 2) / 3, colW = area.getWidth() / 3;
     for (int i = 0; i < (int) rows.size(); ++i)
     {
         const int col = i / perCol, row = i % perCol;
         Rectangle<int> cell (area.getX() + col * colW, area.getY() + row * 30, colW - 8, 26);
-        rows[(size_t) i].label->setBounds (cell.removeFromLeft (120));
+        rows[(size_t) i].label->setBounds (cell.removeFromLeft (105));
         cell.removeFromLeft (8);
         rows[(size_t) i].control->setBounds (cell);
     }

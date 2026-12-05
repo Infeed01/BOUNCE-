@@ -42,6 +42,7 @@ public:
     // display: ultimo kick catturato e tempo del progetto
     bool getSnapshot (bounce::Snapshot& dst, uint32_t lastSeq) const { return engine.copySnapshot (dst, lastSeq); }
     double getBpm() const { return bpmForUi.load(); }
+    int getCurrentStep() const { return engine.lastStep.load(); }
 
     juce::AudioProcessorValueTreeState apvts;
 
@@ -50,6 +51,7 @@ private:
     bounce::Engine engine;
     double lastBpm = 140.0;
     std::atomic<double> bpmForUi { 140.0 };
+    std::array<std::atomic<float>*, 16> stepParams {};
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (BounceProcessor)
 };

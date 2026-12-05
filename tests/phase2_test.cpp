@@ -1,0 +1,155 @@
+// Test Fase 2: multi-bounce con curva pallina, decay, pitch, sequencer a 16 step, swing, humanize, macro.
+#include "../Source/BounceEngine.h"
+#include <cstdio>
+#include <vector>
+
+static const double SR = 48000, BPM = 140;
+static int fails = 0;
+static void check (bool ok, const char* what) { std::printf ("%s %s\n", ok ? "OK  " : "FAIL", what); if (! ok) ++fails; }
+
+static std::vector<float> kicks (int beats, int64_t& first, int& step)
+{
+    step = (int) (SR * 60 / BPM); first = (int64_t) (SR * 0.1);
+    std::vector<float> x ((size_t) (first + step * beats + SR), 0.0f);
+    for (int b = 0; b < beats; ++b)
+    {
+        double ph = 0;
+        for (int i = 0; i < (int) (SR * 0.3); ++i)
+        {
+            const double t = i / SR;
+            ph += 2 * bounce::kPi * (48 + 260 * std::exp (-t * 45) + 900 * std::exp (-t * 400)) / SR;
+            x[(size_t) (first + (int64_t) b * step + i)] += (float) (0.8 * std::sin (ph) * std::exp (-t / 0.126) * std::min (1.0, t / 0.0004));
+        }
+    }
+    return x;
+}
+
+// solo palleggio, a blocchi da 256 con posizione del trasporto (ppq 0 sul primo kick)
+static std::vector<float> run (bounce::Params p, const std::vector<float>& in, int64_t first, bool transport, int* hitsOut = nullptr)
+{
+    bounce::Engine e; p.solo = true; p.bpm = (float) BPM; e.prepare (SR, 1);
+    std::vector<float> y = in;
+    const double spb = SR * 60 / BPM;
+    for (size_t s0 = 0; s0 < y.size(); s0 += 256)
+    {
+        p.ppqValid = transport; p.ppqAtBlock = ((double) s0 - (double) first) / spb;
+        e.setParams (p);
+        float* ch[1] = { y.data() + s0 };
+        e.process (ch, 1, (int) std::min<size_t> (256, y.size() - s0));
+    }
+    if (hitsOut) *hitsOut = (int) e.totalHits();
+    return y;
+}
+
+// inizi dei rimbalzi dopo un kick: dove il palleggio riparte dopo almeno 3 ms di quasi silenzio
+static std::vector<double> bounceStarts (const std::vector<float>& w, int64_t from, int64_t to)
+{
+    std::vector<double> st; int quiet = 1000;
+    float pk = 0; for (int64_t i = from; i < to; ++i) pk = std::max (pk, std::abs (w[(size_t) i]));
+    for (int64_t i = from; i < to; ++i)
+    {
+        const bool on = std::abs (w[(size_t) i]) > pk * 0.02f;
+        if (on && quiet > (int) (0.003 * SR)) st.push_back ((i - from) / SR * 1000.0);
+        quiet = on ? 0 : quiet + 1;
+    }
+    return st;
+}
+
+static float peakIn (const std::vector<float>& w, int64_t a, int64_t b) { float m = 0; for (int64_t i = a; i < b; ++i) m = std::max (m, std::abs (w[(size_t) i])); return m; }
+
+int main()
+{
+    int64_t first; int step;
+    auto in = kicks (16, first, step);
+    const int64_t k2 = first + 2 * step;   // terzo kick
+
+    {   // 3 rimbalzi equidistanti, Delay 45 ms, Length 20 ms
+        bounce::Params p; p.delayMs = 45; p.lengthMs = 20; p.bounces = 3; p.ball = 0; p.decayDb = -6;
+        auto w = run (p, in, first, false);
+        auto st = bounceStarts (w, k2, k2 + (int64_t) (0.25 * SR));
+        std::printf ("     3 rimbalzi, Ball 0: inizi a"); for (double t : st) std::printf (" %.1f", t); std::printf (" ms (attesi 45, 90, 135)\n");
+        check (st.size() == 3 && std::abs (st[0] - 45) < 1.5 && std::abs (st[1] - 90) < 1.5 && std::abs (st[2] - 135) < 1.5, "multi-bounce equidistante");
+        const float a = peakIn (w, k2 + (int64_t) (0.044 * SR), k2 + (int64_t) (0.088 * SR));
+        const float b = peakIn (w, k2 + (int64_t) (0.089 * SR), k2 + (int64_t) (0.133 * SR));
+        std::printf ("     livello 2° rimbalzo rispetto al 1°: %.1f dB (Decay -6, più filtro più chiuso)\n", 20 * std::log10 (b / a));
+        check (b < a * 0.6f, "ogni rimbalzo più basso (Decay)");
+    }
+    {   // curva pallina: distanze 45, 31.5, 22 -> inizi 45, 76.5, 98.6
+        bounce::Params p; p.delayMs = 45; p.lengthMs = 15; p.bounces = 3; p.ball = 0.5f; p.solo = true; p.bpm = (float) BPM;
+        bounce::Engine e; e.prepare (SR, 1); e.setParams (p);
+        std::vector<float> y = in; float* ch[1] = { y.data() }; e.process (ch, 1, (int) (first + step / 2));
+        std::printf ("     3 rimbalzi, Ball 50%%: a %.1f %.1f %.1f ms (attesi 45, 76.5, 98.6)\n", e.lastBounceMs[0], e.lastBounceMs[1], e.lastBounceMs[2]);
+        check (e.lastBounceCount == 3 && std::abs (e.lastBounceMs[1] - 76.5) < 0.1 && std::abs (e.lastBounceMs[2] - 98.55) < 0.1, "curva pallina: i rimbalzi si avvicinano");
+        auto w = run (p, in, first, false);
+        auto st = bounceStarts (w, k2, k2 + (int64_t) (0.25 * SR));
+        check (! st.empty() && std::abs (st[0] - 45) < 1.5, "curva pallina: il primo resta sul Delay");
+    }
+    {   // pitch: su un punch a 300 Hz fisso, +12 semitoni -> 600 Hz (zero crossing doppi)
+        std::vector<float> tone = in; std::fill (tone.begin(), tone.end(), 0.0f);
+        for (int b = 0; b < 16; ++b)
+            for (int i = 0; i < (int) (SR * 0.2); ++i)
+            {
+                const double t = i / SR;
+                tone[(size_t) (first + (int64_t) b * step + i)] = (float) (0.8 * std::sin (2 * bounce::kPi * 300 * t) * std::exp (-t * 10) * std::min (1.0, t / 0.0004));
+            }
+        auto zc = [&] (const std::vector<float>& w) { int n = 0; for (int64_t i = k2 + (int64_t) (0.05 * SR); i < k2 + (int64_t) (0.075 * SR); ++i) n += (w[(size_t) i] < 0) != (w[(size_t) i - 1] < 0); return n; };
+        bounce::Params p; p.delayMs = 45; p.lengthMs = 40; p.cutoffHz = 5000; p.envAmount = 0; p.lowCutHz = 100;
+        auto w0 = run (p, tone, first, false);
+        p.pitchSt = 12; auto w12 = run (p, tone, first, false);
+        const double ratio = (double) zc (w12) / std::max (1, zc (w0));
+        std::printf ("     pitch +12: zero crossing x%.2f (atteso ~x2)\n", ratio);
+        check (ratio > 1.85 && ratio < 2.15, "Pitch +12 = un'ottava sopra");
+        p.pitchSt = 0; p.pitchStepSt = 7; p.bounces = 3; p.lengthMs = 20;
+        auto ws = run (p, in, first, false);
+        bool finite = true; for (float x : ws) finite &= std::isfinite (x);
+        check (finite && peakIn (ws, 0, (int64_t) ws.size()) < 4.0f, "Pitch Step +7 su 3 rimbalzi: stabile");
+    }
+    {   // sequencer: kick sui quarti (step 1, 5, 9, 13); palleggio solo su step 1 e 9
+        bounce::Params p; p.delayMs = 45; p.lengthMs = 30;
+        for (auto& s : p.steps) s = 0;
+        p.steps[0] = 1; p.steps[8] = 1;
+        int hits = 0;
+        auto w = run (p, in, first, true, &hits);
+        int withBounce = 0;
+        for (int b = 0; b < 16; ++b) if (peakIn (w, first + (int64_t) b * step + (int64_t) (0.04 * SR), first + (int64_t) b * step + (int64_t) (0.1 * SR)) > 0.01f) ++withBounce;
+        std::printf ("     sequencer: kick %d, con palleggio %d (attesi 8 su 16)\n", hits, withBounce);
+        check (hits == 16 && withBounce == 8, "sequencer: palleggio solo sugli step accesi");
+        for (auto& s : p.steps) s = 0.5f;
+        auto w2 = run (p, in, first, true);
+        int half = 0;
+        for (int b = 0; b < 16; ++b) if (peakIn (w2, first + (int64_t) b * step + (int64_t) (0.04 * SR), first + (int64_t) b * step + (int64_t) (0.1 * SR)) > 0.01f) ++half;
+        std::printf ("     probabilità 50%%: %d kick su 16 con palleggio\n", half);
+        check (half > 2 && half < 14, "probabilità 50%: varia da battuta a battuta");
+        for (auto& s : p.steps) s = 1;
+        auto w3 = run (p, in, first, false);   // trasporto fermo: sequencer ignorato
+        int all = 0;
+        for (int b = 0; b < 16; ++b) if (peakIn (w3, first + (int64_t) b * step + (int64_t) (0.04 * SR), first + (int64_t) b * step + (int64_t) (0.1 * SR)) > 0.01f) ++all;
+        check (all == 16, "trasporto fermo: palleggio su tutti i kick");
+    }
+    {   // swing: Delay 1/16 -> il palleggio cade su un sedicesimo in levare -> arriva dopo di 1/3 di sedicesimo * swing
+        bounce::Params p; p.delayMs = (float) (60000 / BPM / 4); p.lengthMs = 20; p.swing = 1.0f;
+        auto w = run (p, in, first, true);
+        auto st = bounceStarts (w, k2, k2 + (int64_t) (0.25 * SR));
+        const double expect = 60000 / BPM / 4 * (1 + 1.0 / 3);
+        std::printf ("     swing 100%% su 1/16: palleggio a %.1f ms (atteso %.1f)\n", st.empty() ? -1 : st[0], expect);
+        check (! st.empty() && std::abs (st[0] - expect) < 1.5, "swing sui sedicesimi in levare");
+    }
+    {   // humanize: inizi diversi da kick a kick, entro +-5 ms
+        bounce::Params p; p.delayMs = 45; p.lengthMs = 20; p.humanizeMs = 5;
+        auto w = run (p, in, first, false);
+        double mn = 1e9, mx = -1e9;
+        for (int b = 2; b < 15; ++b) { auto st = bounceStarts (w, first + (int64_t) b * step, first + (int64_t) b * step + (int64_t) (0.2 * SR)); if (! st.empty()) { mn = std::min (mn, st[0]); mx = std::max (mx, st[0]); } }
+        std::printf ("     humanize 5 ms: inizi tra %.1f e %.1f ms\n", mn, mx);
+        check (mx - mn > 2 && mn > 39 && mx < 51, "humanize: timing che varia entro i limiti");
+    }
+    {   // macro: 100% = più rimbalzi e più forte; 0% = meno
+        bounce::Params p; p.delayMs = 45; p.lengthMs = 15; p.bounces = 2;
+        p.macro = 1; auto hi = run (p, in, first, false);
+        p.macro = 0; auto lo = run (p, in, first, false);
+        const auto sh = bounceStarts (hi, k2, k2 + (int64_t) (0.3 * SR)), sl = bounceStarts (lo, k2, k2 + (int64_t) (0.3 * SR));
+        std::printf ("     macro 100%%: %zu rimbalzi, picco %.3f | macro 0%%: %zu rimbalzi, picco %.3f\n", sh.size(), peakIn (hi, k2, k2 + 14400), sl.size(), peakIn (lo, k2, k2 + 14400));
+        check (sh.size() == 4 && sl.size() == 1 && peakIn (hi, k2, k2 + 14400) > 2 * peakIn (lo, k2, k2 + 14400), "macro BOUNCE");
+    }
+    std::printf (fails ? "\nPROBLEMI: %d\n" : "\nTUTTO OK\n", fails);
+    return fails ? 1 : 0;
+}

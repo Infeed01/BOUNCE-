@@ -101,6 +101,8 @@ int main()
         check (std::abs (v ("delayMs") - 60000.0f / 140 / 12) < 0.3f, "trascina in ms: aggancio alla terzina 1/32T");
         setP (p, "sync", 1); setP (p, "delaySync", 2); setP (p, "offset", 0);
 
+        setP (p, "bounces", 3); setP (p, "ball", 40); setP (p, "step2", 0); setP (p, "step7", 60);
+        firstBounceSample (p, 2);
         // immagine dell'editor per controllo visivo
         ed.setBounds (0, 0, ed.getWidth(), ed.getHeight());
         auto img = ed.createComponentSnapshot (ed.getLocalBounds(), true, 1.0f);

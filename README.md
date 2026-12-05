@@ -36,6 +36,15 @@ Mostra l'ultimo kick (grigio) con il suo palleggio (arancio) sulla griglia del p
 | Bounce Level | Volume del palleggio |
 | Sensitivity | Sensibilità del rilevamento colpi |
 | Bounce Solo | Ascolta solo il palleggio, per tararlo |
+| Bounces | 1–4 rimbalzi per kick (il 1° sul Delay, gli altri dopo) |
+| Decay | Quanto scende ogni rimbalzo (i successivi sono anche più corti e più chiusi) |
+| Ball | 0% = rimbalzi equidistanti, 100% = si avvicinano come una pallina che si ferma |
+| Pitch | Pitch di tutto il palleggio, in semitoni |
+| Pitch Step | Semitoni aggiunti a ogni rimbalzo successivo |
+| Swing | Ritarda i rimbalzi che cadono sui sedicesimi in levare (100% = terzina) |
+| Humanize | Spostamento casuale del timing, ±ms |
+| BOUNCE Macro | 50% neutra; sopra = più rimbalzi, più forte, filtro più aperto; sotto = il contrario |
+| Steps (16) | Sequencer sui sedicesimi della battuta: clic acceso/spento, trascina = probabilità. Con il trasporto fermo suona sempre |
 
 ## Test
 

@@ -35,7 +35,20 @@ struct Params
     float levelDb     = -6.0f;    // volume del palleggio
     float sensitivity = 0.5f;     // 0..1 rilevamento colpi
     bool  solo        = false;    // ascolta solo il palleggio (per tararlo)
-    float bpm         = 140.0f;   // tempo del progetto, solo per il display
+    float bpm         = 140.0f;   // tempo del progetto (display, sequencer, swing)
+
+    // ---- Fase 2
+    int   bounces     = 1;        // 1..4 rimbalzi per kick
+    float decayDb     = -6.0f;    // ogni rimbalzo è più basso di tanto
+    float ball        = 0.0f;     // 0..1: 0 = rimbalzi equidistanti, 1 = si avvicinano come una pallina
+    float pitchSt     = 0.0f;     // pitch di tutto il palleggio (semitoni)
+    float pitchStepSt = 0.0f;     // pitch aggiunto a ogni rimbalzo successivo (semitoni)
+    float swing       = 0.0f;     // 0..1 sui sedicesimi in levare
+    float humanizeMs  = 0.0f;     // spostamento casuale +-ms
+    float macro       = 0.5f;     // macro BOUNCE: 0.5 = neutra
+    std::array<float, 16> steps { 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1 };   // probabilità per sedicesimo della battuta
+    bool  ppqValid    = false;    // trasporto attivo: posizione in battuta nota
+    double ppqAtBlock = 0.0;      // posizione (in quarti) del primo campione del blocco
 };
 
 // ------------------------------------------------------------------ filtri
@@ -160,7 +173,7 @@ struct Snapshot
 class Engine
 {
 public:
-    static constexpr int kMaxCh = 2, kVoices = 12;
+    static constexpr int kMaxCh = 2, kVoices = 32;
     static constexpr double kMaxDelayMs = 600.0, kMaxLengthMs = 250.0, kMinDelayMs = 8.0;
 
     void prepare (double sampleRate, int numChannels)
@@ -168,7 +181,7 @@ public:
         sr = sampleRate;
         nch = std::clamp (numChannels, 1, kMaxCh);
         ringSize = 1;
-        const int need = (int) (sr * (kMaxDelayMs + kMaxLengthMs + 100.0) * 0.001);
+        const int need = (int) (sr * (kMaxDelayMs * 4.0 + kMaxLengthMs * 2.0 + 200.0) * 0.001);   // anche 4 rimbalzi lunghi
         while (ringSize < need) ringSize <<= 1;
         for (auto& r : ring) r.assign ((size_t) ringSize, 0.0f);
         hpRing.assign ((size_t) ringSize, 0.0f);
@@ -209,6 +222,7 @@ public:
     int process (float* const* ch, int numCh, int n) noexcept
     {
         const int c = std::min (numCh, nch);
+        blockStart = now;
         const double levelTarget = dbToGain (p.levelDb);
         int found = 0;
         for (int i = 0; i < n; ++i)
@@ -293,6 +307,7 @@ private:
         int len = 0, pos = 0, attack = 1, release = 1, envTime = 1;
         double cutLo = 400, octaves = 1, kRes = 1.4, gDrive = 1, normDrive = 1;
         bool driven = false;
+        double gain = 1.0, rate = 1.0;
         int driveType = 0, filterType = 0, chans = 2, combPos = 0, fadeOut = 480;
         double resAmt = 0.2, combPeriod = 100, combFb = 0.8;
         static constexpr int kCombSize = 4096;   // fino a ~40 ms: basta per la nota più bassa anche a 192 kHz
@@ -316,7 +331,10 @@ private:
             double x = 0.0;
             if (pos < len)
             {
-                x = e.readRing (k, srcStart + pos);
+                const double sp = pos * rate;                   // pitch: lettura più veloce o più lenta
+                const int64_t i0 = srcStart + (int64_t) sp;
+                const double fr = sp - std::floor (sp);
+                x = (e.readRing (k, i0) * (1.0 - fr) + e.readRing (k, i0 + 1) * fr) * gain;
                 // inviluppo d'ampiezza: attacco a coseno, poi rilascio a coseno sull'ultimo 35%
                 double a = 1.0;
                 if (pos < attack) a = 0.5 - 0.5 * std::cos (kPi * pos / attack);
@@ -422,31 +440,91 @@ private:
         if (capEnd < 0)   // cattura per il display: dall'inizio del colpo fino a dopo il palleggio
         {
             capStart = onset - (int64_t) (kCapPreMs * 0.001 * sr);
-            const double winMs = std::clamp ((double) p.delayMs + p.lengthMs + 80.0, 150.0, kCapMaxMs - kCapPreMs);
+            const double r = 1.0 - 0.6 * std::clamp ((double) p.ball, 0.0, 1.0);
+            double span = 0, sp = p.delayMs;
+            for (int j = 0; j < std::clamp (p.bounces + 1, 1, 4); ++j) { span += sp; sp *= r; }
+            const double winMs = std::clamp (span + p.lengthMs + 80.0, 150.0, kCapMaxMs - kCapPreMs);
             capEnd = std::min<int64_t> (capStart + capMax - 1, onset + (int64_t) (winMs * 0.001 * sr));
             capDelayMs = std::clamp ((double) p.delayMs, kMinDelayMs, kMaxDelayMs);
         }
 
+        spawnBounces (onset, c);
+    }
+
+    double rnd() noexcept   // 0..1, deterministico (xorshift)
+    {
+        rng ^= rng << 13; rng ^= rng >> 7; rng ^= rng << 17;
+        return (double) (rng >> 11) * (1.0 / 9007199254740992.0);
+    }
+
+    void spawnBounces (int64_t onset, int c) noexcept
+    {
+        // macro BOUNCE: 50% neutra; sopra = più rimbalzi, più forte, filtro più aperto; sotto = il contrario
+        const double m = std::clamp ((double) p.macro, 0.0, 1.0) - 0.5;
+        const int nb = std::clamp (p.bounces + (int) std::lround (m * 4.0), 1, 4);
+        const double macroDb = m * 12.0, macroEnv = std::exp2 (m * 2.0);
+
+        const double bpm = std::clamp ((double) p.bpm, 30.0, 400.0), beatMs = 60000.0 / bpm, spb = sr * 60.0 / bpm;
+        double ppqOn = 0;
+        if (p.ppqValid)
+        {
+            // sequencer: in che sedicesimo della battuta cade questo kick
+            ppqOn = p.ppqAtBlock + (double) (onset - blockStart) / spb;
+            const int step = ((int) std::floor (ppqOn * 4.0 + 0.25) % 16 + 16) % 16;
+            lastStep = step;
+            if (rnd() >= std::clamp ((double) p.steps[(size_t) step], 0.0, 1.0)) return;   // questo kick niente palleggio
+        }
+
+        const double delayMs = std::clamp ((double) p.delayMs, kMinDelayMs, kMaxDelayMs);
+        const double r = 1.0 - 0.6 * std::clamp ((double) p.ball, 0.0, 1.0);
+        double tMs = 0, spacing = delayMs;
+        for (int j = 0; j < nb; ++j)
+        {
+            tMs += spacing;                    // 1° rimbalzo a Delay, poi distanze che si accorciano (Ball)
+            spacing *= r;
+            double at = tMs;
+            if (p.humanizeMs > 0) at += (rnd() * 2.0 - 1.0) * std::min (10.0, (double) p.humanizeMs);
+            if (p.ppqValid && p.swing > 0)     // swing: i sedicesimi in levare arrivano un po' dopo
+            {
+                const double pos16 = (ppqOn + at / beatMs) * 4.0, nearest = std::round (pos16);
+                if (((long long) nearest & 1) && std::abs (pos16 - nearest) < 0.25) at += p.swing * (beatMs / 4.0) / 3.0;
+            }
+            const double relDb = macroDb + j * std::min (0.0, (double) p.decayDb);
+            const double pitch = std::clamp ((double) p.pitchSt + j * p.pitchStepSt, -24.0, 24.0);
+            if (j < 4) lastBounceMs[(size_t) j] = std::max (kMinDelayMs, at);
+            lastBounceCount = j + 1;
+            startOne (onset, c, std::max (kMinDelayMs, at), std::pow (10.0, relDb / 20.0), std::pow (0.85, j), std::exp2 (pitch / 12.0), macroEnv);
+        }
+    }
+
+    void startOne (int64_t onset, int c, double atMs, double gain, double shrink, double rate, double envMul) noexcept
+    {
         // voce libera, altrimenti la più vecchia
         Voice* v = nullptr;
         for (auto& vv : voices) if (! vv.active) { v = &vv; break; }
         if (v == nullptr) { v = &voices[0]; for (auto& vv : voices) if (vv.born < v->born) v = &vv; }
 
-        const double delayMs = std::clamp ((double) p.delayMs, kMinDelayMs, kMaxDelayMs);
-        int64_t outStart = onset + (int64_t) std::llround (delayMs * 0.001 * sr);
+        int64_t outStart = onset + (int64_t) std::llround (atMs * 0.001 * sr);
         if (outStart <= now) outStart = now + 1;   // non si può suonare nel passato
+
+        int len = std::max (8, (int) std::llround (std::clamp ((double) p.lengthMs, 5.0, kMaxLengthMs) * shrink * 0.001 * sr));
+        if (rate > 1.0)   // pitch in su: la copia legge più in fretta, non deve superare l'audio già arrivato
+            len = std::max (8, std::min (len, (int) ((double) (outStart - onset - 2) / (rate - 1.0))));
+        if (outStart - onset + (int64_t) (len * rate) > (int64_t) ringSize - 16) return;   // troppo lontano per il buffer
 
         v->active = true;
         v->born = now;
         v->srcStart = onset;
         v->outStart = outStart;
-        v->len = std::max (8, (int) std::llround (std::clamp ((double) p.lengthMs, 5.0, kMaxLengthMs) * 0.001 * sr));
+        v->gain = gain;
+        v->rate = rate;
+        v->len = len;
         v->attack = std::max (1, (int) (0.0005 * sr));
         v->release = std::max (1, (int) (v->len * 0.35));
         v->tailLen = tailSamples;
-        v->envTime = std::max (1, (int) (std::max (1.0f, p.envTimeMs) * 0.001 * sr));
-        v->cutLo = std::clamp ((double) p.cutoffHz, 40.0, 18000.0);
-        v->octaves = std::clamp ((double) p.envAmount, 0.0, 1.0) * 8.0;
+        v->envTime = std::max (1, (int) (std::max (1.0f, p.envTimeMs) * shrink * 0.001 * sr));
+        v->cutLo = std::clamp ((double) p.cutoffHz * shrink, 40.0, 18000.0);   // i rimbalzi dopo sono più chiusi
+        v->octaves = std::clamp ((double) p.envAmount * envMul, 0.0, 1.0) * 8.0;
         v->kRes = 2.0 - 1.9 * std::clamp ((double) p.resonance, 0.0, 1.0);   // k = 1/Q: 2 (Q 0.5) .. 0.1 (Q 10)
         v->driven = p.driven;
         v->driveType = std::clamp (p.driveType, 0, 3);
@@ -501,6 +579,13 @@ private:
     double capDelayMs = 0;
 
     Params p;
+    uint64_t rng = 0x9E3779B97F4A7C15ull;
+    int64_t blockStart = 0;
+public:
+    std::atomic<int> lastStep { -1 };   // sedicesimo dell'ultimo kick (test e sequencer nel display)
+    std::array<double, 4> lastBounceMs {};   // per i test e il display: dove sono stati messi i rimbalzi
+    int lastBounceCount = 0;
+private:
     double sr = 44100.0;
     int nch = 2, ringSize = 0, mask = 0, tailSamples = 0;
     std::array<std::vector<float>, kMaxCh> ring;

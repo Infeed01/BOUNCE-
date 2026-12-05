@@ -35,6 +35,32 @@ private:
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (BounceDisplay)
 };
 
+// Sequencer a 16 step (sedicesimi della battuta): clic = acceso/spento, trascina su/giù = probabilità.
+class StepSequencer : public juce::Component, private juce::Timer
+{
+public:
+    explicit StepSequencer (BounceProcessor&);
+    ~StepSequencer() override { stopTimer(); }
+    void paint (juce::Graphics&) override;
+    void mouseDown (const juce::MouseEvent&) override;
+    void mouseDrag (const juce::MouseEvent&) override;
+    void mouseUp (const juce::MouseEvent&) override;
+
+private:
+    void timerCallback() override;
+    juce::Rectangle<float> cell (int i) const;
+    int cellAt (juce::Point<float>) const;
+    juce::RangedAudioParameter* stepParam (int i) const;
+
+    BounceProcessor& proc;
+    int dragCell = -1, shownStep = -2;
+    float dragStartValue = 0;
+    juce::Point<float> dragStart;
+    bool moved = false;
+
+    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (StepSequencer)
+};
+
 class BounceEditor : public juce::AudioProcessorEditor
 {
 public:
@@ -58,6 +84,7 @@ private:
 
     BounceProcessor& proc;
     BounceDisplay display;
+    StepSequencer sequencer;
     std::vector<Row> rows;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (BounceEditor)
