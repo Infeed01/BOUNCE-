@@ -27,7 +27,10 @@ struct Params
     float envTimeMs   = 40.0f;    // tempo in cui il filtro si apre
     float resonance   = 0.2f;     // 0..1
     bool  driven      = false;    // Source: false = Clean, true = Driven
+    int   driveType   = 0;        // 0 Soft, 1 Hard, 2 Fold, 3 Metal (intonato su Key)
     float driveDb     = 12.0f;    // 0..36 dB, usato solo se driven
+    float keyHz       = 174.61f;  // tonalità per il Metal (default F)
+    int   filterType  = 0;        // 0 Low Pass, 1 Band Pass, 2 High Pass, 3 Formant
     float levelDb     = -6.0f;    // volume del palleggio
     float sensitivity = 0.5f;     // 0..1 rilevamento colpi
     bool  solo        = false;    // ascolta solo il palleggio (per tararlo)
@@ -76,8 +79,10 @@ struct SvfLP
         const double a1 = 1.0 / (1.0 + g * (g + k)), a2 = g * a1, a3 = g * a2;
         const double v3 = x - ic2, v1 = a1 * ic1 + a2 * v3, v2 = ic2 + a2 * ic1 + a3 * v3;
         ic1 = 2.0 * v1 - ic1; ic2 = 2.0 * v2 - ic2;
+        lastBp = v1; lastHp = x - k * v1 - v2;
         return v2;
     }
+    double lastBp = 0, lastHp = 0;   // uscite passa banda e passa alto dell'ultimo campione
 };
 
 // ------------------------------------------------------------------ rilevatore di colpo
@@ -252,14 +257,26 @@ private:
         int len = 0, pos = 0, attack = 1, release = 1, envTime = 1;
         double cutLo = 400, octaves = 1, kRes = 1.4, gDrive = 1, normDrive = 1;
         bool driven = false;
+        int driveType = 0, filterType = 0, chans = 2, combPos = 0, fadeOut = 480;
+        double resAmt = 0.2, combPeriod = 100, combFb = 0.8;
+        static constexpr int kCombSize = 4096;   // fino a ~40 ms: basta per la nota più bassa anche a 192 kHz
         std::array<LowCut8, kMaxCh> hp;
         std::array<SvfLP, kMaxCh> lp;
+        std::array<std::array<SvfLP, 3>, kMaxCh> fmt;
+        std::array<std::array<float, kCombSize>, kMaxCh> combBuf {};
         int64_t tailEnd = 0;
 
         // pos = campioni dall'inizio del palleggio in uscita (può essere < 0: ancora in attesa)
+        // uscita della voce con dissolvenza negli ultimi 10 ms della coda (mai un taglio netto)
         inline double render (const Engine& e, int k) noexcept
         {
             if (pos < 0) return 0.0;
+            const double y = renderRaw (e, k);
+            const int left = len + tailLen - pos;
+            return left < fadeOut ? y * (0.5 - 0.5 * std::cos (kPi * left / fadeOut)) : y;
+        }
+        inline double renderRaw (const Engine& e, int k) noexcept
+        {
             double x = 0.0;
             if (pos < len)
             {
@@ -270,8 +287,9 @@ private:
                 const int rs = len - release;
                 if (pos >= rs) a *= 0.5 + 0.5 * std::cos (kPi * (pos - rs) / release);
                 x *= a;
-                if (driven) x = std::tanh (gDrive * x) * normDrive;
+                if (driven) x = shape (x, k);
             }
+            else if (driven && driveType == 3) x = comb (0.0, k);   // il risuonatore Metal suona fino in fondo
             x = hp[(size_t) k].run (x);
             // filtro che parte chiuso e si apre (curva veloce all'inizio, morbida alla fine)
             const double t = std::min (1.0, (double) pos / envTime);
@@ -279,7 +297,54 @@ private:
             double fc = cutLo * std::exp2 (octaves * e2);
             fc = std::min (fc, e.sr * 0.45);
             const double g = std::tan (kPi * fc / e.sr);
-            return lp[(size_t) k].run (x, g, kRes);
+            auto& f = lp[(size_t) k];
+            switch (filterType)
+            {
+                case 1:  f.run (x, g, kRes); return f.lastBp * kRes * 1.4;      // Band Pass
+                case 2:  f.run (x, g, kRes); return f.lastHp;                   // High Pass risonante
+                case 3:                                                          // Formant: vocale O -> A
+                {
+                    static constexpr double fO[3] = { 450, 800, 2830 }, fA[3] = { 800, 1150, 2900 }, w[3] = { 1.0, 0.7, 0.35 };
+                    const double m = std::min (1.0, octaves * e2 * 0.5), sc = std::clamp (cutLo / 400.0, 0.25, 4.0);
+                    const double kq = 0.25 - 0.17 * resAmt;                       // Q 4..12
+                    double y = 0;
+                    for (int i = 0; i < 3; ++i)
+                    {
+                        const double ff = std::min ((fO[i] + (fA[i] - fO[i]) * m) * sc, e.sr * 0.45);
+                        auto& bf = fmt[(size_t) k][(size_t) i];
+                        bf.run (x, std::tan (kPi * ff / e.sr), kq);
+                        y += w[i] * bf.lastBp * kq;
+                    }
+                    return y * 2.0;
+                }
+                default: return f.run (x, g, kRes);                              // Low Pass
+            }
+        }
+
+        // tipi di drive: tutti con picco ~1 a pieno drive, così il volume resta comparabile
+        inline double shape (double x, int k) noexcept
+        {
+            const double u = gDrive * x;
+            switch (driveType)
+            {
+                case 1:  return u / std::pow (1.0 + std::pow (std::abs (u), 8.0), 0.125);        // Hard: clip con ginocchio corto
+                case 2:  return std::sin (u * kPi * 0.5);                                         // Fold: si ripiega oltre 1
+                case 3:  return comb (std::sin (u * kPi * 0.5), k);                               // Metal: piega + risonatore sulla tonalità
+                default: return std::tanh (u) * normDrive;                                        // Soft
+            }
+        }
+        // risonatore a pettine accordato su Key: armoniche della nota, suono metallico che resta in tonalità
+        inline double comb (double x, int k) noexcept
+        {
+            auto& b = combBuf[(size_t) k];
+            double rp = (double) combPos - combPeriod;
+            while (rp < 0) rp += kCombSize;
+            const int i0 = (int) rp, i1 = (i0 + 1) & (kCombSize - 1);
+            const double fr = rp - i0, d = b[(size_t) i0] * (1.0 - fr) + b[(size_t) i1] * fr;
+            const double y = x + combFb * d;
+            b[(size_t) combPos] = (float) y;
+            if (k == chans - 1) combPos = (combPos + 1) & (kCombSize - 1);
+            return std::tanh (y * (1.0 - combFb) * 1.5);
         }
         inline void advance() noexcept
         {
@@ -341,6 +406,19 @@ private:
         v->octaves = std::clamp ((double) p.envAmount, 0.0, 1.0) * 8.0;
         v->kRes = 2.0 - 1.9 * std::clamp ((double) p.resonance, 0.0, 1.0);   // k = 1/Q: 2 (Q 0.5) .. 0.1 (Q 10)
         v->driven = p.driven;
+        v->driveType = std::clamp (p.driveType, 0, 3);
+        v->filterType = std::clamp (p.filterType, 0, 3);
+        v->chans = c;
+        v->resAmt = std::clamp ((double) p.resonance, 0.0, 1.0);
+        v->combPeriod = std::clamp (sr / std::clamp ((double) p.keyHz, 40.0, 2000.0), 2.0, (double) Voice::kCombSize - 2);
+        v->combFb = 0.6 + 0.3 * std::clamp ((double) p.driveDb / 36.0, 0.0, 1.0);   // più drive = più risonanza metallica
+        v->fadeOut = std::max (1, (int) (0.01 * sr));
+        if (v->driven && v->driveType == 3)   // il Metal risuona: coda finché il pettine scende di ~60 dB (max 400 ms)
+        {
+            const double periods = std::log (0.001) / std::log (v->combFb);
+            v->tailLen = std::max (tailSamples, (int) std::min (0.4 * sr, periods * v->combPeriod));
+        }
+        v->combPos = 0;
         v->gDrive = dbToGain (std::clamp ((double) p.driveDb, 0.0, 36.0));
         v->normDrive = 1.0 / std::tanh (v->gDrive);
         for (int k = 0; k < kMaxCh; ++k)
@@ -348,6 +426,8 @@ private:
             v->hp[(size_t) k].set (sr, std::clamp ((double) p.lowCutHz, 100.0, 500.0));
             v->hp[(size_t) k].reset();
             v->lp[(size_t) k].reset();
+            for (auto& f : v->fmt[(size_t) k]) f.reset();
+            v->combBuf[(size_t) k].fill (0.0f);
         }
         // pos = now - outStart (negativo: la voce aspetta il suo momento); render al campione t usa t - outStart
         v->pos = (int) (now - outStart);

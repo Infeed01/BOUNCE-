@@ -7,8 +7,8 @@ from scipy.signal import butter, sosfilt
 D = sys.argv[1] if len(sys.argv) > 1 else "/tmp/bounce"
 SR = 48000
 names = ["clean140", "dist_rumble", "rolling16", "nokick"]
-delay_ms = {0: 45, 1: 45, 2: 30}
-length_ms = {0: 40, 1: 40, 2: 120}
+delay_ms = {v: 45 for v in range(9)}; delay_ms[2] = 30
+vnames = ["default", "driven soft", "lungo 0dB", "Hard", "Fold", "Metal (F)", "Band Pass", "High Pass", "Formant"]
 
 log = {}
 for line in open(f"{D}/onsets.txt"):
@@ -25,7 +25,7 @@ ok = True
 for name in names:
     _, x = wavfile.read(f"{D}/{name}_input.wav")
     x = x[:, 0].astype(np.float64)
-    for v in range(3):
+    for v in range(9):
         truth = [int(t) for t in log[(name, f"v{v}", "truth")]]
         found = [int(t) for t in log[(name, f"v{v}", "found")]]
         _, y = wavfile.read(f"{D}/{name}_v{v}_out.wav"); y = y[:, 0].astype(np.float64)
@@ -62,15 +62,27 @@ for name in names:
                 lat.append(np.argmax(seg > seg.max() * 0.05) / SR * 1000)
         lat_txt = f"{np.median(lat):5.1f} ms" if lat else "  -  "
 
-        flag = ""
+        bad = not np.all(np.isfinite(y)) or np.max(np.abs(w)) > 8
+        flag = " NaN/ESPLODE!" if bad else ""
         if name != "nokick" and (missed or extra): flag += " COLPI!"
         if name == "nokick" and found: flag += " FALSI!"
         dev_db = 20 * np.log10(1 + 10 ** (sub_diff / 20))
         if dev_db > 0.5: flag += " FASE!"
         if dry_err > 1e-6: flag += " DRY!"
         if flag: ok = False
-        print(f"{name:12s} v{v}: colpi {len(found):2d}/{len(truth):2d} persi {missed} extra {extra} "
+        print(f"{name:11s} {vnames[v]:11s}: colpi {len(found):2d}/{len(truth):2d} persi {missed} extra {extra} "
               f"err inizio {errs_ms.mean():+.2f} ms (max {np.abs(errs_ms).max():.2f}) | "
               f"sub diff {sub_diff:6.1f} dB (max {dev_db:.2f} dB) corr {corr:.5f} | dry err {dry_err:.1e} | "
               f"HF {hf_rel:6.1f} dB | arrivo {lat_txt} (delay {delay_ms[v]}){flag}")
+# Metal: il risonatore deve stare in tonalità (F = 174.6 Hz e armoniche)
+_, w = wavfile.read(f"{D}/clean140_v5_solo.wav"); w = w[:, 0].astype(np.float64)
+t0 = int(48000 * 0.1) + int(48000 * 60 / 140) * 4 + int(0.06 * SR)          # coda del Metal di un colpo
+seg = w[t0: t0 + int(0.25 * SR)] * np.hanning(int(0.25 * SR))
+spec = np.abs(np.fft.rfft(seg, 1 << 20)); fr = np.fft.rfftfreq(1 << 20, 1 / SR)
+band = (fr > 120) & (fr < 400)
+peak = fr[band][np.argmax(spec[band])]
+cents = 1200 * np.log2(peak / 174.61 / max(1, round(peak / 174.61)))
+in_key = abs(cents) < 20
+print(f"Metal: risonanza principale {peak:.1f} Hz ({cents:+.1f} cent da F/armonica) -> in tonalità:", "si" if in_key else "NO")
+if not in_key: ok = False
 print("TUTTO OK" if ok else "PROBLEMI")

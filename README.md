@@ -20,9 +20,12 @@ Il plugin del palleggio di INFEED: per ogni kick crea una copia del punch senza 
 | Offset | Spostamento fine del palleggio a orecchio, ±20 ms (vale anche a tempo) |
 | Length | Durata della copia del punch, 5–250 ms |
 | Source | Clean = punch pulito, Driven = punch saturato |
-| Drive | Saturazione del solo palleggio (con Source = Driven) |
+| Drive Type | Soft (morbida), Hard (clip), Fold (ripiegata), Metal (piega + risuonatore accordato su Key: metallico ma sempre in tonalità) |
+| Key | Tonalità del Metal (nota da C a B) |
+| Drive | Quantità di saturazione del solo palleggio (con Source = Driven); nel Metal anche quanto risuona |
 | Low Cut | Sotto questa frequenza il palleggio è vuoto, 100–500 Hz |
-| Cutoff | Passa basso: punto di partenza (filtro chiuso) |
+| Filter Type | Low Pass, Band Pass, High Pass risonante, Formant (vocale che passa da O ad A con l'envelope) |
+| Cutoff | Frequenza di partenza del filtro (filtro chiuso) |
 | Env Amount | Quanto si apre il filtro (100% = 8 ottave) |
 | Env Time | In quanto tempo si apre |
 | Resonance | Risonanza del passa basso |

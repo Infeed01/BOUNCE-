@@ -27,6 +27,7 @@ int main()
                 p.cutoffHz = 20 + u (rng) * 20000; p.envAmount = u (rng); p.envTimeMs = u (rng) * 300;
                 p.resonance = u (rng); p.driven = u (rng) > 0.5f; p.driveDb = u (rng) * 40; p.levelDb = -60 + u (rng) * 72;
                 p.sensitivity = u (rng); p.solo = u (rng) > 0.8f;
+                p.driveType = (int) (u (rng) * 4); p.filterType = (int) (u (rng) * 4); p.keyHz = 100 + u (rng) * 200;
                 e.setParams (p);
                 const int n = std::min<int> ((int) (L.size() - s0), 1 + (int) (u (rng) * 2048));
                 float* ch[2] = { L.data() + s0, R.data() + s0 };
