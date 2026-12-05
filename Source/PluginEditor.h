@@ -100,6 +100,8 @@ private:
     BounceDisplay display;
     StepSequencer sequencer;
     HelpBar help;
+    juce::ComboBox presetBox;
+    juce::Label presetLabel;
     std::vector<Row> rows;
     std::map<juce::Component*, std::pair<juce::String, juce::String>> helpOf;   // componente -> (nome, id)
     void showDefaultHelp();

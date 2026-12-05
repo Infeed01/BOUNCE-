@@ -7,8 +7,8 @@ from scipy.signal import butter, sosfilt
 D = sys.argv[1] if len(sys.argv) > 1 else "/tmp/bounce"
 SR = 48000
 names = ["clean140", "dist_rumble", "rolling16", "nokick"]
-delay_ms = {v: 45 for v in range(11)}; delay_ms[2] = 30
-vnames = ["default", "driven soft", "lungo 0dB", "Hard", "Fold", "Metal (F)", "Band Pass", "High Pass", "Formant", "4x pitch-12", "4x Metal+7"]
+delay_ms = {v: 45 for v in range(12)}; delay_ms[11] = 30; delay_ms[2] = 30
+vnames = ["default", "driven soft", "lungo 0dB", "Hard", "Fold", "Metal (F)", "Band Pass", "High Pass", "Formant", "4x pitch-12", "4x Metal+7", "INFEED Clas"]
 
 log = {}
 for line in open(f"{D}/onsets.txt"):
@@ -25,7 +25,7 @@ ok = True
 for name in names:
     _, x = wavfile.read(f"{D}/{name}_input.wav")
     x = x[:, 0].astype(np.float64)
-    for v in range(11):
+    for v in range(12):
         truth = [int(t) for t in log[(name, f"v{v}", "truth")]]
         found = [int(t) for t in log[(name, f"v{v}", "found")]]
         _, y = wavfile.read(f"{D}/{name}_v{v}_out.wav"); y = y[:, 0].astype(np.float64)

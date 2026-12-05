@@ -112,13 +112,18 @@ struct SvfLP
     }
 };
 
-// passa alto Linkwitz-Riley 4° ordine (24 dB/ott, Q 0.707 x2): niente risonanza al taglio, niente rimbombo
+// passa alto Linkwitz-Riley 8° ordine (48 dB/ott): due Butterworth di 4° in serie (Q 0.54 e 1.31).
+// Molta meno risonanza del Butterworth di 8° (Q 2.56): niente rimbombo al taglio, ma il sub resta fuori.
 struct LowCutLR4
 {
-    Biquad a, b;
-    void set (double sr, double fc) { a.setHP (sr, fc, 0.70710678); b.setHP (sr, fc, 0.70710678); }
-    void reset() noexcept { a.reset(); b.reset(); }
-    inline double run (double x) noexcept { return b.run (a.run (x)); }
+    Biquad a, b, c, d;
+    void set (double sr, double fc)
+    {
+        a.setHP (sr, fc, 0.54119610); b.setHP (sr, fc, 1.30656296);
+        c.setHP (sr, fc, 0.54119610); d.setHP (sr, fc, 1.30656296);
+    }
+    void reset() noexcept { a.reset(); b.reset(); c.reset(); d.reset(); }
+    inline double run (double x) noexcept { return d.run (c.run (b.run (a.run (x)))); }
 };
 
 // ------------------------------------------------------------------ rilevatore di colpo
@@ -398,8 +403,13 @@ private:
             }
             else x *= (pos < len ? ampEnv() : 0.0) * gain;
 
-            x = hp[(size_t) k].run (x);
+            // il Low Cut è l'ULTIMO stadio (dopo il filtro che satura): qualunque prodotto basso generato
+            // da drive o saturazione viene tolto, così il sub del kick resta intatto
+            return hp[(size_t) k].run (filterStage (e, k, x));
+        }
 
+        inline double filterStage (const Engine& e, int k, double x) noexcept
+        {
             // cutoff calcolato una volta per campione (canale 0), riusato dagli altri canali
             if (k == 0)
             {

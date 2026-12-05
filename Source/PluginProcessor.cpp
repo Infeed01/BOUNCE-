@@ -30,11 +30,11 @@ AudioProcessorValueTreeState::ParameterLayout BounceProcessor::createLayout()
 
     // Timing
     p.push_back (std::make_unique<AudioParameterBool> (ParameterID { "sync", 1 }, "Sync", true));
-    p.push_back (std::make_unique<AudioParameterChoice> (ParameterID { "delaySync", 1 }, "Delay (Sync)", syncNames(), 2));
+    p.push_back (std::make_unique<AudioParameterChoice> (ParameterID { "delaySync", 1 }, "Delay (Sync)", syncNames(), 1));
     p.push_back (std::make_unique<F> (ParameterID { "delayMs", 1 }, "Delay (ms)", skewed (8.0f, 600.0f, 60.0f), 45.0f, ms));
     p.push_back (std::make_unique<F> (ParameterID { "offset", 1 }, "Offset", NormalisableRange<float> (-20.0f, 20.0f, 0.1f), 0.0f,
                                       A().withLabel ("ms").withStringFromValueFunction ([] (float v, int) { return (v > 0 ? "+" : "") + String (v, 1) + " ms"; })));
-    p.push_back (std::make_unique<F> (ParameterID { "length", 1 }, "Length", skewed (5.0f, 250.0f, 40.0f), 40.0f, ms));
+    p.push_back (std::make_unique<F> (ParameterID { "length", 1 }, "Length", skewed (5.0f, 250.0f, 40.0f), 60.0f, ms));
     // Sorgente
     p.push_back (std::make_unique<AudioParameterChoice> (ParameterID { "source", 1 }, "Source", StringArray { "Clean", "Driven" }, 0));
     p.push_back (std::make_unique<AudioParameterChoice> (ParameterID { "driveType", 1 }, "Drive Type", StringArray { "Soft", "Hard", "Fold", "Metal (Key)", "Tri Fold", "Laser", "Diode", "Rectify", "Fuzz", "Crush", "Ring Metal", "Metal Lock" }, 0));
@@ -42,16 +42,17 @@ AudioProcessorValueTreeState::ParameterLayout BounceProcessor::createLayout()
     p.push_back (std::make_unique<AudioParameterChoice> (ParameterID { "key", 1 }, "Key", StringArray { "C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B" }, 5));
     p.push_back (std::make_unique<F> (ParameterID { "drive", 1 }, "Drive", NormalisableRange<float> (0.0f, 36.0f, 0.1f), 12.0f, db));
     // Filtri
-    p.push_back (std::make_unique<F> (ParameterID { "lowCut", 1 }, "Low Cut", skewed (120.0f, 500.0f, 200.0f), 150.0f, hz));
+    p.push_back (std::make_unique<F> (ParameterID { "tail", 1 }, "Tail Shape", NormalisableRange<float> (0.0f, 100.0f, 0.1f), 25.0f, pct));
+    p.push_back (std::make_unique<F> (ParameterID { "lowCut", 1 }, "Low Cut", skewed (120.0f, 500.0f, 200.0f), 120.0f, hz));
     p.push_back (std::make_unique<AudioParameterChoice> (ParameterID { "filterType", 1 }, "Filter Type", StringArray { "Low Pass", "Band Pass", "High Pass", "Formant" }, 0));
     p.push_back (std::make_unique<AudioParameterChoice> (ParameterID { "slope", 1 }, "Slope", StringArray { "12 dB", "24 dB" }, 1));
-    p.push_back (std::make_unique<AudioParameterChoice> (ParameterID { "envMode", 1 }, "Env Mode", StringArray { "Follow", "Open" }, 0));
-    p.push_back (std::make_unique<F> (ParameterID { "cutoff", 1 }, "Cutoff", skewed (40.0f, 18000.0f, 800.0f), 400.0f, hz));
-    p.push_back (std::make_unique<F> (ParameterID { "envAmount", 1 }, "Env Amount", NormalisableRange<float> (0.0f, 100.0f, 0.1f), 18.0f, pct));
-    p.push_back (std::make_unique<F> (ParameterID { "envTime", 1 }, "Env Time", skewed (1.0f, 300.0f, 40.0f), 40.0f, ms));
+    p.push_back (std::make_unique<AudioParameterChoice> (ParameterID { "envMode", 1 }, "Env Mode", StringArray { "Follow", "Open" }, 1));
+    p.push_back (std::make_unique<F> (ParameterID { "cutoff", 1 }, "Cutoff", skewed (40.0f, 18000.0f, 800.0f), 70.0f, hz));
+    p.push_back (std::make_unique<F> (ParameterID { "envAmount", 1 }, "Env Amount", NormalisableRange<float> (0.0f, 100.0f, 0.1f), 14.0f, pct));
+    p.push_back (std::make_unique<F> (ParameterID { "envTime", 1 }, "Env Time", skewed (1.0f, 300.0f, 40.0f), 25.0f, ms));
     p.push_back (std::make_unique<F> (ParameterID { "resonance", 1 }, "Resonance", NormalisableRange<float> (0.0f, 100.0f, 0.1f), 20.0f, pct));
     // Uscita e rilevamento
-    p.push_back (std::make_unique<F> (ParameterID { "level", 1 }, "Bounce Level", NormalisableRange<float> (-48.0f, 12.0f, 0.1f), -6.0f, db));
+    p.push_back (std::make_unique<F> (ParameterID { "level", 1 }, "Bounce Level", NormalisableRange<float> (-48.0f, 12.0f, 0.1f), 8.0f, db));
     p.push_back (std::make_unique<F> (ParameterID { "sensitivity", 1 }, "Sensitivity", NormalisableRange<float> (0.0f, 100.0f, 0.1f), 50.0f, pct));
     p.push_back (std::make_unique<AudioParameterBool> (ParameterID { "solo", 1 }, "Bounce Solo", false));
 
@@ -60,7 +61,7 @@ AudioProcessorValueTreeState::ParameterLayout BounceProcessor::createLayout()
     p.push_back (std::make_unique<AudioParameterInt> (ParameterID { "bounces", 1 }, "Bounces", 1, 4, 1));
     p.push_back (std::make_unique<F> (ParameterID { "decay", 1 }, "Decay", NormalisableRange<float> (-24.0f, 0.0f, 0.1f), -6.0f, db));
     p.push_back (std::make_unique<F> (ParameterID { "ball", 1 }, "Ball Curve", NormalisableRange<float> (0.0f, 100.0f, 0.1f), 0.0f, pct));
-    p.push_back (std::make_unique<F> (ParameterID { "pitch", 1 }, "Pitch", NormalisableRange<float> (-12.0f, 12.0f, 1.0f), 0.0f, st));
+    p.push_back (std::make_unique<F> (ParameterID { "pitch", 1 }, "Pitch", NormalisableRange<float> (-12.0f, 12.0f, 1.0f), -12.0f, st));
     p.push_back (std::make_unique<F> (ParameterID { "pitchStep", 1 }, "Pitch Step", NormalisableRange<float> (-12.0f, 12.0f, 1.0f), 0.0f, st));
     p.push_back (std::make_unique<F> (ParameterID { "swing", 1 }, "Swing", NormalisableRange<float> (0.0f, 100.0f, 0.1f), 0.0f, pct));
     p.push_back (std::make_unique<F> (ParameterID { "humanize", 1 }, "Humanize", NormalisableRange<float> (0.0f, 10.0f, 0.1f), 0.0f, ms));
@@ -133,6 +134,7 @@ void BounceProcessor::processBlock (AudioBuffer<float>& buffer, MidiBuffer&)
     p.slope24     = param ("slope") > 0.5f;
     p.envFollow   = param ("envMode") < 0.5f;
     p.variation   = param ("variation") * 0.01f;
+    p.ampDecay    = param ("tail") * 0.04f;   // 0% = piatto, 25% = 1 (INFEED Classic), 100% = 4
     p.levelDb     = param ("level");
     p.sensitivity = param ("sensitivity") * 0.01f;
     p.solo        = param ("solo") > 0.5f;
@@ -171,6 +173,32 @@ AudioProcessorEditor* BounceProcessor::createEditor()
 {
     // Editor provvisorio: display del palleggio sulla griglia + controlli. La grafica INFEED arriva nella Fase 3.
     return new BounceEditor (*this);
+}
+
+// ---------------------------------------------------------------- preset di fabbrica
+// Tarati sul palleggio a mano di Matteo (analisi del 5/12): B = INFEED Classic, A = INFEED Classic Up.
+const std::vector<BounceProcessor::Preset>& BounceProcessor::factoryPresets()
+{
+    static const std::vector<Preset> presets {
+        { "INFEED Classic", { { "sync", 1 }, { "delaySync", 1 }, { "offset", 0 }, { "length", 60 }, { "source", 0 }, { "lowCut", 120 },
+                              { "filterType", 0 }, { "slope", 1 }, { "envMode", 1 }, { "cutoff", 70 }, { "envAmount", 14 }, { "envTime", 25 },
+                              { "resonance", 20 }, { "level", 8 }, { "tail", 25 }, { "pitch", -12 }, { "pitchStep", 0 }, { "bounces", 1 },
+                              { "variation", 30 }, { "macro", 50 }, { "solo", 0 } } },
+        { "INFEED Classic Up", { { "sync", 1 }, { "delaySync", 1 }, { "offset", 4 }, { "length", 80 }, { "source", 0 }, { "lowCut", 120 },
+                                 { "filterType", 0 }, { "slope", 1 }, { "envMode", 1 }, { "cutoff", 100 }, { "envAmount", 18 }, { "envTime", 15 },
+                                 { "resonance", 20 }, { "level", 6 }, { "tail", 0 }, { "pitch", 0 }, { "pitchStep", 0 }, { "bounces", 1 },
+                                 { "variation", 30 }, { "macro", 50 }, { "solo", 0 } } } };
+    return presets;
+}
+
+void BounceProcessor::setCurrentProgram (int index)
+{
+    const auto& all = factoryPresets();
+    if (index < 0 || index >= (int) all.size()) return;
+    currentProgram = index;
+    for (const auto& [id, value] : all[(size_t) index].values)
+        if (auto* par = apvts.getParameter (id))
+            par->setValueNotifyingHost (par->convertTo0to1 (value));
 }
 
 AudioProcessor* JUCE_CALLTYPE createPluginFilter() { return new BounceProcessor(); }

@@ -23,10 +23,12 @@ public:
     bool isMidiEffect() const override { return false; }
     double getTailLengthSeconds() const override { return 0.9; }
 
-    int getNumPrograms() override { return 1; }
-    int getCurrentProgram() override { return 0; }
-    void setCurrentProgram (int) override {}
-    const juce::String getProgramName (int) override { return "Default"; }
+    struct Preset { juce::String name; std::vector<std::pair<juce::String, float>> values; };
+    static const std::vector<Preset>& factoryPresets();
+    int getNumPrograms() override { return (int) factoryPresets().size(); }
+    int getCurrentProgram() override { return currentProgram; }
+    void setCurrentProgram (int index) override;
+    const juce::String getProgramName (int index) override { return juce::isPositiveAndBelow (index, getNumPrograms()) ? factoryPresets()[(size_t) index].name : juce::String(); }
     void changeProgramName (int, const juce::String&) override {}
 
     void getStateInformation (juce::MemoryBlock& destData) override;
@@ -50,6 +52,7 @@ private:
     float param (const char* id) const { return apvts.getRawParameterValue (id)->load(); }
     bounce::Engine engine;
     double lastBpm = 140.0;
+    int currentProgram = 0;
     std::atomic<double> bpmForUi { 140.0 };
     std::array<std::atomic<float>*, 16> stepParams {};
 

@@ -325,6 +325,8 @@ String BounceEditor::helpFor (const String& id)
         { "character",   "Colour of the chosen distortion model (fold depth, edge, grit...), like Character in FORGE KICK." },
         { "slope",       "Steepness of the filter. 24 dB = rounder and more analog, 12 dB = more open and natural." },
         { "envMode",     "Follow: the filter opens on the hit and closes as the bounce fades, like Ableton's Auto Filter envelope. Open: the filter only opens, slowly, over Env Time." },
+        { "tail",        "Shape of the bounce's volume. 0% = flat, cut like an audio clip. Higher = it fades out earlier and more naturally." },
+        { "preset",      "Factory presets. INFEED Classic = Matteo's hand-made bounce (an octave below the punch, dark, swelling). INFEED Classic Up = same feel on the punch's own note." },
         { "variation",   "Tiny random changes on every hit (pitch, level, tone), so the bounce never sounds copy-pasted. 0% = every bounce identical." },
         { "key",         "The note Metal (Key) and Metal Lock ring on. Set it to the key of your track so the bounce stays in tune." },
         { "drive",       "How hard the bounce is distorted (only with Source = Driven). With Metal it also makes the ring longer." },
@@ -389,6 +391,17 @@ BounceEditor::BounceEditor (BounceProcessor& p) : AudioProcessorEditor (p), proc
     showDefaultHelp();
     helpOf[&display] = { "DISPLAY", "display" };
     helpOf[&sequencer] = { "STEPS", "steps" };
+    presetLabel.setText ("PRESET", dontSendNotification);
+    presetLabel.setColour (Label::textColourId, kBounce);
+    presetLabel.setFont (FontOptions (12.0f, Font::bold));
+    addAndMakeVisible (presetLabel);
+    for (int i = 0; i < proc.getNumPrograms(); ++i) presetBox.addItem (proc.getProgramName (i), i + 1);
+    presetBox.setTextWhenNothingSelected ("Choose a preset");
+    presetBox.onChange = [this] { const int i = presetBox.getSelectedItemIndex(); if (i >= 0) proc.setCurrentProgram (i); };
+    addAndMakeVisible (presetBox);
+    helpOf[&presetBox] = { "PRESET", "preset" };
+    helpOf[&presetLabel] = { "PRESET", "preset" };
+    presetBox.addMouseListener (this, true);
     display.addMouseListener (this, false);
     sequencer.addMouseListener (this, false);
 
@@ -434,7 +447,7 @@ BounceEditor::BounceEditor (BounceProcessor& p) : AudioProcessorEditor (p), proc
     }
 
     const int perCol = ((int) rows.size() + 2) / 3;
-    setSize (1080, 300 + 64 + 46 + perCol * 30 + 16);
+    setSize (1080, 34 + 300 + 64 + 46 + perCol * 30 + 16);
 }
 
 BounceEditor::~BounceEditor() = default;
@@ -444,6 +457,9 @@ void BounceEditor::paint (Graphics& g) { g.fillAll (Colour (0xff18181b)); }
 void BounceEditor::resized()
 {
     auto area = getLocalBounds();
+    auto top = area.removeFromTop (34).reduced (12, 5);
+    presetLabel.setBounds (top.removeFromLeft (64));
+    presetBox.setBounds (top.removeFromLeft (260));
     display.setBounds (area.removeFromTop (300));
     sequencer.setBounds (area.removeFromTop (64));
     help.setBounds (area.removeFromTop (46));

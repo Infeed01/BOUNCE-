@@ -14,6 +14,11 @@ Mostra l'ultimo kick (grigio) con il suo palleggio (arancio) sulla griglia del p
 - Il palleggio non ha sub (Low Cut a 48 dB/ottava, minimo 100 Hz), quindi il low end resta in fase con l'originale.
 - I colpi si riconoscono anche su loop interi, kick distorti e con rumble.
 
+## Preset
+
+- **INFEED Classic** (suono di partenza): il palleggio a mano di Matteo, misurato sul suo kick: un'ottava sotto il punch, scuro, lungo, che cresce col filtro che si apre al 14%.
+- **INFEED Classic Up**: stessa forma, sulla nota del punch.
+
 ## Controlli
 
 | Controllo | Cosa fa |
@@ -46,6 +51,7 @@ Mostra l'ultimo kick (grigio) con il suo palleggio (arancio) sulla griglia del p
 | Pitch Step | Semitoni aggiunti a ogni rimbalzo successivo |
 | Swing | Ritarda i rimbalzi che cadono sui sedicesimi in levare (100% = terzina) |
 | Variation | Micro-variazioni per colpo (pitch, livello, tono): mai due rimbalzi identici |
+| Tail Shape | Forma del volume del palleggio: 0% = piatto come una clip tagliata, più alto = sfuma prima |
 | Humanize | Spostamento casuale del timing, ±ms |
 | BOUNCE Macro | 50% neutra; sopra = più rimbalzi, più forte, filtro più aperto; sotto = il contrario |
 | Steps (16) | Sequencer sui sedicesimi della battuta: clic acceso/spento, trascina = probabilità. Con il trasporto fermo suona sempre |
