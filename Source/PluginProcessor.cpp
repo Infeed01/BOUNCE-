@@ -56,7 +56,7 @@ AudioProcessorValueTreeState::ParameterLayout BounceProcessor::createLayout()
     auto st = A().withLabel ("st").withStringFromValueFunction ([] (float v, int) { const int n = (int) std::round (v); return (n > 0 ? "+" : "") + String (n) + " st"; });
     p.push_back (std::make_unique<AudioParameterInt> (ParameterID { "bounces", 1 }, "Bounces", 1, 4, 1));
     p.push_back (std::make_unique<F> (ParameterID { "decay", 1 }, "Decay", NormalisableRange<float> (-24.0f, 0.0f, 0.1f), -6.0f, db));
-    p.push_back (std::make_unique<F> (ParameterID { "ball", 1 }, "Ball", NormalisableRange<float> (0.0f, 100.0f, 0.1f), 0.0f, pct));
+    p.push_back (std::make_unique<F> (ParameterID { "ball", 1 }, "Ball Curve", NormalisableRange<float> (0.0f, 100.0f, 0.1f), 0.0f, pct));
     p.push_back (std::make_unique<F> (ParameterID { "pitch", 1 }, "Pitch", NormalisableRange<float> (-12.0f, 12.0f, 1.0f), 0.0f, st));
     p.push_back (std::make_unique<F> (ParameterID { "pitchStep", 1 }, "Pitch Step", NormalisableRange<float> (-12.0f, 12.0f, 1.0f), 0.0f, st));
     p.push_back (std::make_unique<F> (ParameterID { "swing", 1 }, "Swing", NormalisableRange<float> (0.0f, 100.0f, 0.1f), 0.0f, pct));

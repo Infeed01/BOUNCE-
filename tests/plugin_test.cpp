@@ -103,6 +103,11 @@ int main()
 
         setP (p, "bounces", 3); setP (p, "ball", 40); setP (p, "step2", 0); setP (p, "step7", 60);
         firstBounceSample (p, 2);
+        int missing = 0;
+        for (auto* par : p.getParameters())
+            if (auto* rp = dynamic_cast<juce::RangedAudioParameter*> (par))
+                if (! rp->paramID.startsWith ("step") && BounceEditor::helpFor (rp->paramID).isEmpty()) { ++missing; std::printf ("     manca la spiegazione: %s\n", rp->paramID.toRawUTF8()); }
+        check (missing == 0 && BounceEditor::helpFor ("steps").isNotEmpty() && BounceEditor::helpFor ("display").isNotEmpty(), "spiegazione per ogni controllo");
         // immagine dell'editor per controllo visivo
         ed.setBounds (0, 0, ed.getWidth(), ed.getHeight());
         auto img = ed.createComponentSnapshot (ed.getLocalBounds(), true, 1.0f);

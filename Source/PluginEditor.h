@@ -1,5 +1,6 @@
 #pragma once
 #include "PluginProcessor.h"
+#include <map>
 
 // Display del palleggio: l'ultimo kick (grigio) con il suo bounce (arancio) sulla griglia del progetto.
 // Trascinando si sposta il bounce: si aggancia alle divisioni (Cmd = libero, doppio clic = Offset a 0).
@@ -61,6 +62,16 @@ private:
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (StepSequencer)
 };
 
+// Riga di spiegazione: nome del controllo + cosa fa (come in FORGE KICK), mentre lo tocchi.
+class HelpBar : public juce::Component
+{
+public:
+    void show (const juce::String& name, const juce::String& text) { title = name; body = text; repaint(); }
+    void paint (juce::Graphics&) override;
+private:
+    juce::String title, body;
+};
+
 class BounceEditor : public juce::AudioProcessorEditor
 {
 public:
@@ -69,8 +80,11 @@ public:
 
     void paint (juce::Graphics&) override;
     void resized() override;
+    void mouseEnter (const juce::MouseEvent&) override;
+    void mouseExit (const juce::MouseEvent&) override;
 
     BounceDisplay& getDisplay() { return display; }
+    static juce::String helpFor (const juce::String& id);   // testo di aiuto (anche per i test)
 
 private:
     struct Row
@@ -85,7 +99,10 @@ private:
     BounceProcessor& proc;
     BounceDisplay display;
     StepSequencer sequencer;
+    HelpBar help;
     std::vector<Row> rows;
+    std::map<juce::Component*, std::pair<juce::String, juce::String>> helpOf;   // componente -> (nome, id)
+    void showDefaultHelp();
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (BounceEditor)
 };

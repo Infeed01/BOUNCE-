@@ -311,11 +311,82 @@ void StepSequencer::mouseUp (const MouseEvent&)
     repaint();
 }
 
+// ============================================================== spiegazioni
+String BounceEditor::helpFor (const String& id)
+{
+    static const std::map<String, String> h {
+        { "sync",        "On: the bounce follows the project tempo (Delay (Sync)). Off: you set the distance in milliseconds (Delay (ms))." },
+        { "delaySync",   "Where the first bounce lands after the start of the kick, as a note value of the project tempo. 1/32 = one 32nd note later. T = triplet, D = dotted." },
+        { "delayMs",     "Distance of the first bounce from the start of the kick, in milliseconds (used when Sync is off)." },
+        { "offset",      "Fine shift of the bounce by ear, -20 to +20 ms, on top of the Delay. Works with Sync on too." },
+        { "length",      "How long the copy of the punch is. Short = a tight knock, long = more of the kick's body." },
+        { "source",      "Clean: the copy of the punch as it is. Driven: the copy goes through the distortion (Drive Type, Drive)." },
+        { "driveType",   "Distortion colour of the bounce. Soft = warm, Hard = aggressive clip, Fold = rough, Metal = metallic ring tuned to Key." },
+        { "key",         "The note the Metal distortion rings on. Set it to the key of your track so the bounce stays in tune." },
+        { "drive",       "How hard the bounce is distorted (only with Source = Driven). With Metal it also makes the ring longer." },
+        { "lowCut",      "Removes everything below this frequency from the bounce, so it never touches your sub and the low end stays in phase." },
+        { "filterType",  "Filter shape of the bounce. Low Pass = dark knock that opens up, Band Pass = nasal, High Pass = thin and sharp, Formant = a vowel going from 'O' to 'A'." },
+        { "cutoff",      "Where the filter starts (closed). Lower = darker, more muffled bounce." },
+        { "envAmount",   "How much the filter opens during the bounce. 0% = stays closed. Around 15-20% = the classic INFEED bounce." },
+        { "envTime",     "How fast the filter opens." },
+        { "resonance",   "Peak at the filter frequency. More = more whistle and character." },
+        { "level",       "Volume of the bounce. The kick itself is never changed." },
+        { "sensitivity", "How easily a kick is detected. Raise it for quiet ghost kicks, lower it if rumble or other sounds trigger bounces." },
+        { "solo",        "Listen to the bounce only, to tune it. Turn it off when you mix!" },
+        { "bounces",     "How many bounces each kick gets (1-4). The 1st lands on the Delay, the others after it, each one quieter, shorter and darker." },
+        { "decay",       "How much quieter each bounce is than the one before (with 2 or more Bounces)." },
+        { "ball",        "Spacing of the bounces (with 2 or more Bounces). 0% = evenly spaced, on the grid. Higher = they get closer and closer, like a ball bouncing to a stop." },
+        { "pitch",       "Tunes the whole bounce up or down, in semitones." },
+        { "pitchStep",   "Semitones added to each following bounce (with 2 or more Bounces): +7 = every bounce a fifth above the one before." },
+        { "swing",       "Delays the bounces that land on off-beat 16ths, for a swung groove (100% = triplet feel). Works while the transport is playing." },
+        { "humanize",    "Random timing shift of a few ms on every bounce, so the loop never sounds exactly the same." },
+        { "macro",       "One knob for the whole bounce. 50% = your settings as they are. Up = more bounces, louder, brighter. Down = fewer, quieter, darker. Good for live." },
+        { "steps",       "The 16 steps are the 16th notes of the bar. Lit = kicks on that 16th get a bounce. Click to turn a step on/off, drag up/down to set its chance (50% = sometimes). White frame = step playing now. With the transport stopped every kick gets a bounce." },
+        { "display",     "Last kick (grey) with its bounce (orange) on the project grid. Drag the orange line to move the bounce: it snaps to the grid. Cmd = free, double-click = Offset 0. Numbered lines = the other bounces." } };
+    const auto it = h.find (id);
+    return it != h.end() ? it->second : String();
+}
+
+void HelpBar::paint (Graphics& g)
+{
+    auto r = getLocalBounds().toFloat().reduced (10.0f, 4.0f);
+    g.setColour (Colour (0xff1d1d22));
+    g.fillRoundedRectangle (r, 4.0f);
+    r.reduce (10.0f, 2.0f);
+    g.setColour (kBounce);
+    g.setFont (FontOptions (12.0f, Font::bold));
+    const float tw = title.isEmpty() ? 0.0f : (float) GlyphArrangement::getStringWidthInt (g.getCurrentFont(), title) + 12.0f;
+    g.drawText (title, r.removeFromLeft (tw), Justification::centredLeft);
+    g.setColour (kText);
+    g.setFont (FontOptions (12.0f));
+    g.drawFittedText (body, r.toNearestInt(), Justification::centredLeft, 2, 1.0f);
+}
+
+void BounceEditor::showDefaultHelp() { help.show ("", "Move the mouse over a control to see what it does."); }
+
+void BounceEditor::mouseEnter (const MouseEvent& e)
+{
+    for (auto* c = e.eventComponent; c != nullptr && c != this; c = c->getParentComponent())
+        if (auto it = helpOf.find (c); it != helpOf.end()) { help.show (it->second.first, helpFor (it->second.second)); return; }
+}
+
+void BounceEditor::mouseExit (const MouseEvent& e)
+{
+    // si lascia il testo finché si trascina, poi torna il suggerimento generale
+    if (! e.mods.isAnyMouseButtonDown()) showDefaultHelp();
+}
+
 // ============================================================== editor
 BounceEditor::BounceEditor (BounceProcessor& p) : AudioProcessorEditor (p), proc (p), display (p), sequencer (p)
 {
     addAndMakeVisible (display);
     addAndMakeVisible (sequencer);
+    addAndMakeVisible (help);
+    showDefaultHelp();
+    helpOf[&display] = { "DISPLAY", "display" };
+    helpOf[&sequencer] = { "STEPS", "steps" };
+    display.addMouseListener (this, false);
+    sequencer.addMouseListener (this, false);
 
     for (auto* par : proc.getParameters())
     {
@@ -350,11 +421,16 @@ BounceEditor::BounceEditor (BounceProcessor& p) : AudioProcessorEditor (p), proc
             row.control = std::move (s);
         }
         addAndMakeVisible (*row.control);
+        const std::pair<String, String> info { rp->getName (40).toUpperCase(), rp->paramID };
+        helpOf[row.control.get()] = info;
+        helpOf[row.label.get()] = info;
+        row.control->addMouseListener (this, true);
+        row.label->addMouseListener (this, false);
         rows.push_back (std::move (row));
     }
 
     const int perCol = ((int) rows.size() + 2) / 3;
-    setSize (1080, 300 + 64 + perCol * 30 + 16);
+    setSize (1080, 300 + 64 + 46 + perCol * 30 + 16);
 }
 
 BounceEditor::~BounceEditor() = default;
@@ -366,6 +442,7 @@ void BounceEditor::resized()
     auto area = getLocalBounds();
     display.setBounds (area.removeFromTop (300));
     sequencer.setBounds (area.removeFromTop (64));
+    help.setBounds (area.removeFromTop (46));
     area.reduce (12, 8);
     const int perCol = ((int) rows.size() + 2) / 3, colW = area.getWidth() / 3;
     for (int i = 0; i < (int) rows.size(); ++i)
