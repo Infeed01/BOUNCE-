@@ -1,0 +1,40 @@
+// parametri casuali, sample rate diversi, blocchi di lunghezza variabile: niente NaN, niente esplosioni
+#include "../Source/BounceEngine.h"
+#include <cstdio>
+#include <random>
+int main()
+{
+    std::mt19937 rng (7);
+    std::uniform_real_distribution<float> u (0, 1);
+    double worst = 0; int bad = 0;
+    for (double sr : { 44100.0, 48000.0, 88200.0, 96000.0, 192000.0 })
+        for (int run = 0; run < 40; ++run)
+        {
+            bounce::Engine e; bounce::Params p; e.prepare (sr, 2);
+            std::vector<float> L ((size_t) (sr * 2)), R;
+            double ph = 0;
+            for (size_t i = 0; i < L.size(); ++i)
+            {
+                const double t = std::fmod (i / sr, 0.25);
+                ph += 2 * 3.14159265 * (45 + 300 * std::exp (-t * 40)) / sr;
+                L[i] = (float) (std::sin (ph) * std::exp (-t * 8) * (run % 5 == 0 ? 4.0 : 1.0));   // anche segnali a +12 dB
+            }
+            R = L;
+            size_t s0 = 0;
+            while (s0 < L.size())
+            {
+                p.delayMs = u (rng) * 700; p.lengthMs = u (rng) * 300; p.lowCutHz = u (rng) * 600;
+                p.cutoffHz = 20 + u (rng) * 20000; p.envAmount = u (rng); p.envTimeMs = u (rng) * 300;
+                p.resonance = u (rng); p.driven = u (rng) > 0.5f; p.driveDb = u (rng) * 40; p.levelDb = -60 + u (rng) * 72;
+                p.sensitivity = u (rng); p.solo = u (rng) > 0.8f;
+                e.setParams (p);
+                const int n = std::min<int> ((int) (L.size() - s0), 1 + (int) (u (rng) * 2048));
+                float* ch[2] = { L.data() + s0, R.data() + s0 };
+                e.process (ch, 2, n);
+                s0 += (size_t) n;
+            }
+            for (float x : L) { if (! std::isfinite (x)) ++bad; worst = std::max (worst, (double) std::abs (x)); }
+        }
+    std::printf ("fuzz: NaN/Inf %d, picco massimo %.2f\n", bad, worst);
+    return bad ? 1 : 0;
+}

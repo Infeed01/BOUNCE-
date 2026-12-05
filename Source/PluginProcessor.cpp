@@ -1,0 +1,125 @@
+#include "PluginProcessor.h"
+
+using namespace juce;
+
+const StringArray& BounceProcessor::syncNames()
+{
+    static const StringArray n { "1/64", "1/32T", "1/32", "1/16T", "1/32D", "1/16", "1/8T", "1/16D", "1/8" };
+    return n;
+}
+
+double BounceProcessor::syncBeats (int i)
+{
+    static const double b[] = { 1.0 / 16, 1.0 / 12, 1.0 / 8, 1.0 / 6, 3.0 / 16, 1.0 / 4, 1.0 / 3, 3.0 / 8, 1.0 / 2 };
+    return b[jlimit (0, 8, i)];
+}
+
+AudioProcessorValueTreeState::ParameterLayout BounceProcessor::createLayout()
+{
+    using F = AudioParameterFloat;
+    using A = AudioParameterFloatAttributes;
+    std::vector<std::unique_ptr<RangedAudioParameter>> p;
+
+    auto ms = A().withLabel ("ms").withStringFromValueFunction ([] (float v, int) { return String (v, v < 10 ? 1 : 0) + " ms"; });
+    auto hz = A().withLabel ("Hz").withStringFromValueFunction ([] (float v, int) { return v >= 1000 ? String (v / 1000.0f, 2) + " kHz" : String ((int) std::round (v)) + " Hz"; });
+    auto pct = A().withLabel ("%").withStringFromValueFunction ([] (float v, int) { return String ((int) std::round (v)) + " %"; });
+    auto db = A().withLabel ("dB").withStringFromValueFunction ([] (float v, int) { return String (v, 1) + " dB"; });
+
+    auto skewed = [] (float lo, float hi, float centre) { NormalisableRange<float> r (lo, hi); r.setSkewForCentre (centre); return r; };
+
+    // Timing
+    p.push_back (std::make_unique<AudioParameterBool> (ParameterID { "sync", 1 }, "Sync", true));
+    p.push_back (std::make_unique<AudioParameterChoice> (ParameterID { "delaySync", 1 }, "Delay (Sync)", syncNames(), 2));
+    p.push_back (std::make_unique<F> (ParameterID { "delayMs", 1 }, "Delay (ms)", skewed (8.0f, 600.0f, 60.0f), 45.0f, ms));
+    p.push_back (std::make_unique<F> (ParameterID { "length", 1 }, "Length", skewed (5.0f, 250.0f, 40.0f), 40.0f, ms));
+    // Sorgente
+    p.push_back (std::make_unique<AudioParameterChoice> (ParameterID { "source", 1 }, "Source", StringArray { "Clean", "Driven" }, 0));
+    p.push_back (std::make_unique<F> (ParameterID { "drive", 1 }, "Drive", NormalisableRange<float> (0.0f, 36.0f, 0.1f), 12.0f, db));
+    // Filtri
+    p.push_back (std::make_unique<F> (ParameterID { "lowCut", 1 }, "Low Cut", skewed (100.0f, 500.0f, 180.0f), 120.0f, hz));
+    p.push_back (std::make_unique<F> (ParameterID { "cutoff", 1 }, "Cutoff", skewed (40.0f, 18000.0f, 800.0f), 400.0f, hz));
+    p.push_back (std::make_unique<F> (ParameterID { "envAmount", 1 }, "Env Amount", NormalisableRange<float> (0.0f, 100.0f, 0.1f), 18.0f, pct));
+    p.push_back (std::make_unique<F> (ParameterID { "envTime", 1 }, "Env Time", skewed (1.0f, 300.0f, 40.0f), 40.0f, ms));
+    p.push_back (std::make_unique<F> (ParameterID { "resonance", 1 }, "Resonance", NormalisableRange<float> (0.0f, 100.0f, 0.1f), 20.0f, pct));
+    // Uscita e rilevamento
+    p.push_back (std::make_unique<F> (ParameterID { "level", 1 }, "Bounce Level", NormalisableRange<float> (-48.0f, 12.0f, 0.1f), -6.0f, db));
+    p.push_back (std::make_unique<F> (ParameterID { "sensitivity", 1 }, "Sensitivity", NormalisableRange<float> (0.0f, 100.0f, 0.1f), 50.0f, pct));
+    p.push_back (std::make_unique<AudioParameterBool> (ParameterID { "solo", 1 }, "Bounce Solo", false));
+
+    return { p.begin(), p.end() };
+}
+
+BounceProcessor::BounceProcessor()
+    : AudioProcessor (BusesProperties().withInput ("Input", AudioChannelSet::stereo(), true)
+                                       .withOutput ("Output", AudioChannelSet::stereo(), true)),
+      apvts (*this, nullptr, "BOUNCE", createLayout())
+{
+}
+
+bool BounceProcessor::isBusesLayoutSupported (const BusesLayout& l) const
+{
+    const auto out = l.getMainOutputChannelSet();
+    if (out != AudioChannelSet::mono() && out != AudioChannelSet::stereo()) return false;
+    return l.getMainInputChannelSet() == out;
+}
+
+void BounceProcessor::prepareToPlay (double sampleRate, int)
+{
+    engine.prepare (sampleRate, jmax (1, getTotalNumOutputChannels()));
+    setLatencySamples (0);   // il dry passa intatto: nessuna latenza
+}
+
+double BounceProcessor::delayMsFor (double bpm) const
+{
+    if (param ("sync") < 0.5f) return param ("delayMs");
+    return syncBeats ((int) param ("delaySync")) * 60000.0 / jlimit (30.0, 400.0, bpm);
+}
+
+void BounceProcessor::processBlock (AudioBuffer<float>& buffer, MidiBuffer&)
+{
+    ScopedNoDenormals noDenormals;
+    for (int c = getTotalNumInputChannels(); c < getTotalNumOutputChannels(); ++c) buffer.clear (c, 0, buffer.getNumSamples());
+
+    if (auto* ph = getPlayHead())
+        if (auto pos = ph->getPosition())
+            if (auto bpm = pos->getBpm()) lastBpm = *bpm;
+
+    bounce::Params p;
+    p.delayMs     = (float) delayMsFor (lastBpm);
+    p.lengthMs    = param ("length");
+    p.lowCutHz    = param ("lowCut");
+    p.cutoffHz    = param ("cutoff");
+    p.envAmount   = param ("envAmount") * 0.01f;
+    p.envTimeMs   = param ("envTime");
+    p.resonance   = param ("resonance") * 0.01f;
+    p.driven      = param ("source") > 0.5f;
+    p.driveDb     = param ("drive");
+    p.levelDb     = param ("level");
+    p.sensitivity = param ("sensitivity") * 0.01f;
+    p.solo        = param ("solo") > 0.5f;
+    engine.setParams (p);
+
+    engine.process (buffer.getArrayOfWritePointers(), buffer.getNumChannels(), buffer.getNumSamples());
+}
+
+void BounceProcessor::getStateInformation (MemoryBlock& destData)
+{
+    auto state = apvts.copyState();
+    state.setProperty ("stateVersion", 1, nullptr);
+    if (auto xml = state.createXml()) copyXmlToBinary (*xml, destData);
+}
+
+void BounceProcessor::setStateInformation (const void* data, int sizeInBytes)
+{
+    if (auto xml = getXmlFromBinary (data, sizeInBytes))
+        if (xml->hasTagName (apvts.state.getType()))
+            apvts.replaceState (ValueTree::fromXml (*xml));
+}
+
+AudioProcessorEditor* BounceProcessor::createEditor()
+{
+    // Fase 1: solo il suono. L'interfaccia vera arriva nella Fase 3; intanto l'editor generico di JUCE.
+    return new GenericAudioProcessorEditor (*this);
+}
+
+AudioProcessor* JUCE_CALLTYPE createPluginFilter() { return new BounceProcessor(); }

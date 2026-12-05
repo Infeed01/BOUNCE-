@@ -1,0 +1,41 @@
+# BOUNCE
+
+Il plugin del palleggio di INFEED: per ogni kick crea una copia del punch senza sub, accorciata e filtrata con un passa basso che si apre, e la piazza a tempo tra punch e sub. VST3 e AU per macOS (Apple Silicon e Intel).
+
+**Fase 1: solo motore audio.** L'interfaccia è quella generica di JUCE; la grafica arriva nella Fase 3.
+
+## Garanzie
+
+- Il segnale dry passa **intatto**, con latenza zero: il kick originale non cambia di un campione.
+- Il palleggio non ha sub (Low Cut a 48 dB/ottava, minimo 100 Hz), quindi il low end resta in fase con l'originale.
+- I colpi si riconoscono anche su loop interi, kick distorti e con rumble.
+
+## Controlli
+
+| Controllo | Cosa fa |
+|---|---|
+| Sync | Delay a tempo con Ableton (On) o in millisecondi (Off) |
+| Delay (Sync) | Divisione: 1/64, 1/32T, 1/32, 1/16T, 1/32D, 1/16, 1/8T, 1/16D, 1/8 |
+| Delay (ms) | Distanza dall'inizio del kick, 8–600 ms (con Sync Off) |
+| Length | Durata della copia del punch, 5–250 ms |
+| Source | Clean = punch pulito, Driven = punch saturato |
+| Drive | Saturazione del solo palleggio (con Source = Driven) |
+| Low Cut | Sotto questa frequenza il palleggio è vuoto, 100–500 Hz |
+| Cutoff | Passa basso: punto di partenza (filtro chiuso) |
+| Env Amount | Quanto si apre il filtro (100% = 8 ottave) |
+| Env Time | In quanto tempo si apre |
+| Resonance | Risonanza del passa basso |
+| Bounce Level | Volume del palleggio |
+| Sensitivity | Sensibilità del rilevamento colpi |
+| Bounce Solo | Ascolta solo il palleggio, per tararlo |
+
+## Test
+
+```
+clang++ -std=c++17 -O2 -o /tmp/et tests/engine_test.cpp && /tmp/et /tmp/bounce && python3 tests/analyze.py /tmp/bounce
+cmake -B build -DBOUNCE_TESTS=ON && cmake --build build --target BouncePluginTest
+```
+
+GitHub Actions esegue i test e compila a ogni push su `main`; gli zip finiscono nel ramo `bin`.
+
+Basato su JUCE (licenza AGPLv3 per uso non commerciale/open source).

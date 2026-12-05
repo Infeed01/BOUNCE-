@@ -1,0 +1,368 @@
+#pragma once
+// BOUNCE - motore del palleggio (Fase 1)
+// C++ puro, nessuna dipendenza da JUCE: si testa offline e si usa identico nel plugin.
+//
+// Catena per ogni colpo di kick:
+//   rilevamento -> inizio del colpo (indietro fino allo zero crossing) -> copia del punch (Length)
+//   -> Drive (solo se Source = Driven) -> Low Cut 48 dB/ott -> passa basso che si apre (envelope)
+//   -> livello -> sommato al segnale dry, che passa INTATTO (latenza zero, fase del kick invariata).
+
+#include <algorithm>
+#include <array>
+#include <cmath>
+#include <cstdint>
+#include <vector>
+
+namespace bounce
+{
+constexpr double kPi = 3.14159265358979323846;
+
+struct Params
+{
+    float delayMs     = 45.0f;    // distanza del rimbalzo dall'inizio del kick
+    float lengthMs    = 40.0f;    // durata della copia del punch
+    float lowCutHz    = 120.0f;    // sotto questa frequenza il palleggio non ha niente (fase protetta)
+    float cutoffHz    = 400.0f;   // passa basso: punto di partenza (chiuso)
+    float envAmount   = 0.18f;    // 0..1 -> apertura 0..8 ottave
+    float envTimeMs   = 40.0f;    // tempo in cui il filtro si apre
+    float resonance   = 0.2f;     // 0..1
+    bool  driven      = false;    // Source: false = Clean, true = Driven
+    float driveDb     = 12.0f;    // 0..36 dB, usato solo se driven
+    float levelDb     = -6.0f;    // volume del palleggio
+    float sensitivity = 0.5f;     // 0..1 rilevamento colpi
+    bool  solo        = false;    // ascolta solo il palleggio (per tararlo)
+};
+
+// ------------------------------------------------------------------ filtri
+struct Biquad
+{
+    double b0 = 1, b1 = 0, b2 = 0, a1 = 0, a2 = 0, z1 = 0, z2 = 0;
+    inline double run (double x) noexcept
+    {
+        const double y = b0 * x + z1;
+        z1 = b1 * x - a1 * y + z2;
+        z2 = b2 * x - a2 * y;
+        return y;
+    }
+    void reset() noexcept { z1 = z2 = 0; }
+    void setHP (double sr, double fc, double q)
+    {
+        const double w = 2.0 * kPi * fc / sr, c = std::cos (w), al = std::sin (w) / (2.0 * q), a0 = 1.0 + al;
+        b0 = (1.0 + c) / 2.0 / a0; b1 = -(1.0 + c) / a0; b2 = b0;
+        a1 = -2.0 * c / a0; a2 = (1.0 - al) / a0;
+    }
+};
+
+// passa alto Butterworth 8° ordine (48 dB/ottava): quattro biquad con le Q di Butterworth
+struct LowCut8
+{
+    std::array<Biquad, 4> s;
+    void set (double sr, double fc)
+    {
+        static constexpr double q[4] = { 0.50979558, 0.60134489, 0.89997622, 2.56291545 };
+        for (int i = 0; i < 4; ++i) s[(size_t) i].setHP (sr, fc, q[i]);
+    }
+    void reset() noexcept { for (auto& b : s) b.reset(); }
+    inline double run (double x) noexcept { for (auto& b : s) x = b.run (x); return x; }
+};
+
+// passa basso a variabili di stato (TPT): stabile anche con il cutoff che si muove a ogni campione
+struct SvfLP
+{
+    double ic1 = 0, ic2 = 0;
+    void reset() noexcept { ic1 = ic2 = 0; }
+    inline double run (double x, double g, double k) noexcept
+    {
+        const double a1 = 1.0 / (1.0 + g * (g + k)), a2 = g * a1, a3 = g * a2;
+        const double v3 = x - ic2, v1 = a1 * ic1 + a2 * v3, v2 = ic2 + a2 * ic1 + a3 * v3;
+        ic1 = 2.0 * v1 - ic1; ic2 = 2.0 * v2 - ic2;
+        return v2;
+    }
+};
+
+// ------------------------------------------------------------------ rilevatore di colpo
+// Stessa logica di FORGE KICK: tre bande (tutto, >150 Hz, >1.5 kHz), ognuna confronta il suo
+// inviluppo con la "valle" recente, così regge kick lunghi, distorti e con coda di rumble.
+struct HitDetector
+{
+    void prepare (double sampleRate)
+    {
+        sr = sampleRate;
+        aF = coef (0.3); rF = coef (20.0); vR = coef (40.0);
+        refractory = (int) (0.07 * sr);
+        hp[0].setHP (sr, 150.0, 0.70710678); hp[1].setHP (sr, 1500.0, 0.70710678);
+        reset();
+    }
+    void reset()
+    {
+        for (auto& b : env) b = 0;
+        for (auto& b : valley) b = 0;
+        hp[0].reset(); hp[1].reset();
+        since = 1 << 30;
+    }
+    void setSensitivity (float s) // 0..1, 0.5 = come FORGE KICK
+    {
+        thrScale = (float) std::pow (10.0, (0.5 - s) * 2.0);      // +-20 dB sulle soglie
+        ratioScale = 1.0f + (0.5f - s) * 0.8f;                     // 0.6..1.4 sul rapporto con la valle
+    }
+    bool process (double mono, double peak) noexcept
+    {
+        const double in[3] = { peak, std::abs (hp[0].run (mono)), std::abs (hp[1].run (mono)) };
+        bool trig = false;
+        for (int b = 0; b < 3; ++b)
+        {
+            const double x = in[b];
+            env[b] = x > env[b] ? aF * (env[b] - x) + x : rF * (env[b] - x) + x;
+            valley[b] = env[b] < valley[b] ? env[b] : vR * (valley[b] - env[b]) + env[b];
+            const double t = thr[b] * thrScale;
+            above[b] = env[b] > t && env[b] > valley[b] * ratio[b] * ratioScale + t * 0.2;
+        }
+        // per BOUNCE il colpo deve avere attacco sopra 150 Hz: il rumble o un basso da soli non fanno scattare
+        trig = above[1] || above[2];
+        lastHp = env[1];
+        if (since < (1 << 30)) ++since;
+        if (trig && since > refractory) { since = 0; return true; }
+        return false;
+    }
+
+    double sr = 44100.0;
+    int since = 1 << 30, refractory = 3087;
+    double lastHp = 0;   // inviluppo della banda sopra 150 Hz, per trovare l'inizio preciso
+
+private:
+    double coef (double ms) const { return std::exp (-1.0 / (sr * ms * 0.001)); }
+    Biquad hp[2];
+    double env[3] {}, valley[3] {};
+    bool above[3] {};
+    static constexpr double thr[3] = { 0.05, 0.02, 0.01 }, ratio[3] = { 2.2, 3.0, 5.0 };
+    double aF = 0, rF = 0, vR = 0;
+    float thrScale = 1.0f, ratioScale = 1.0f;
+};
+
+// ------------------------------------------------------------------ motore
+class Engine
+{
+public:
+    static constexpr int kMaxCh = 2, kVoices = 12;
+    static constexpr double kMaxDelayMs = 600.0, kMaxLengthMs = 250.0, kMinDelayMs = 8.0;
+
+    void prepare (double sampleRate, int numChannels)
+    {
+        sr = sampleRate;
+        nch = std::clamp (numChannels, 1, kMaxCh);
+        ringSize = 1;
+        const int need = (int) (sr * (kMaxDelayMs + kMaxLengthMs + 100.0) * 0.001);
+        while (ringSize < need) ringSize <<= 1;
+        for (auto& r : ring) r.assign ((size_t) ringSize, 0.0f);
+        hpRing.assign ((size_t) ringSize, 0.0f);
+        mask = ringSize - 1;
+        det.prepare (sr);
+        det.setSensitivity (p.sensitivity);
+        tailSamples = (int) (0.03 * sr);
+        confirmSamples = (int) (0.004 * sr);
+        hitRefDecay = std::exp (-1.0 / (sr * 3.0));   // il riferimento dei kick scende in ~3 s
+        levelSm = dbToGain (p.levelDb);
+        levelCoef = std::exp (-1.0 / (sr * 0.02));
+        reset();
+    }
+
+    void reset()
+    {
+        for (auto& r : ring) std::fill (r.begin(), r.end(), 0.0f);
+        std::fill (hpRing.begin(), hpRing.end(), 0.0f);
+        for (auto& v : voices) v.active = false;
+        det.reset();
+        pending = -1; pendingMax = 0; hitRef = 0;
+        now = 0;
+        hits = 0;
+    }
+
+    void setParams (const Params& np)
+    {
+        if (np.sensitivity != p.sensitivity) det.setSensitivity (np.sensitivity);
+        p = np;
+    }
+
+    // canali processati sul posto; ritorna quanti colpi ha riconosciuto in questo blocco
+    int process (float* const* ch, int numCh, int n) noexcept
+    {
+        const int c = std::min (numCh, nch);
+        const double levelTarget = dbToGain (p.levelDb);
+        int found = 0;
+        for (int i = 0; i < n; ++i)
+        {
+            // 1) scrivi l'ingresso nel buffer circolare e cerca il colpo
+            double mono = 0, peak = 0;
+            for (int k = 0; k < c; ++k)
+            {
+                const float x = ch[k][i];
+                ring[(size_t) k][(size_t) (now & mask)] = x;
+                mono += x; peak = std::max (peak, (double) std::abs (x));
+            }
+            mono /= c;
+            const bool hit = det.process (mono, peak);
+            hpRing[(size_t) (now & mask)] = (float) det.lastHp;
+            // conferma del colpo: si aspettano 4 ms e si guarda quanto sale l'attacco sopra 150 Hz.
+            // Se è molto più piccolo dei kick recenti (un picco di rumble) si scarta e il rilevatore
+            // torna subito pronto, così il kick vero che arriva dopo non viene perso.
+            if (hit && pending < 0) { pending = confirmSamples; pendingMax = 0; }
+            if (pending >= 0)
+            {
+                pendingMax = std::max (pendingMax, det.lastHp);
+                if (pending-- == 0)
+                {
+                    pending = -1;
+                    if (pendingMax >= 0.15 * hitRef)
+                    {
+                        hitRef = std::max (hitRef, pendingMax);
+                        startVoice (c); ++found; ++hits;
+                    }
+                    else det.since = det.refractory + 1;   // falso allarme: pronto per il prossimo
+                }
+            }
+            hitRef *= hitRefDecay;
+
+            // 2) somma le voci
+            levelSm = levelTarget + levelCoef * (levelSm - levelTarget);
+            for (int k = 0; k < c; ++k)
+            {
+                double wet = 0;
+                for (auto& v : voices) if (v.active) wet += v.render (*this, k);
+                const float dry = ch[k][i];
+                ch[k][i] = (float) ((p.solo ? 0.0 : (double) dry) + wet * levelSm);
+            }
+            for (auto& v : voices) if (v.active) v.advance();
+            ++now;
+        }
+        return found;
+    }
+
+    int64_t totalHits() const noexcept { return hits; }
+    // ultimo inizio di colpo trovato (in campioni assoluti), per i test
+    int64_t lastOnset = -1;
+
+private:
+    static double dbToGain (double db) { return std::pow (10.0, db / 20.0); }
+    inline float readRing (int k, int64_t idx) const noexcept { return ring[(size_t) k][(size_t) (idx & mask)]; }
+
+    struct Voice
+    {
+        bool active = false;
+        int64_t srcStart = 0, outStart = 0, born = 0;
+        int len = 0, pos = 0, attack = 1, release = 1, envTime = 1;
+        double cutLo = 400, octaves = 1, kRes = 1.4, gDrive = 1, normDrive = 1;
+        bool driven = false;
+        std::array<LowCut8, kMaxCh> hp;
+        std::array<SvfLP, kMaxCh> lp;
+        int64_t tailEnd = 0;
+
+        // pos = campioni dall'inizio del palleggio in uscita (può essere < 0: ancora in attesa)
+        inline double render (const Engine& e, int k) noexcept
+        {
+            if (pos < 0) return 0.0;
+            double x = 0.0;
+            if (pos < len)
+            {
+                x = e.readRing (k, srcStart + pos);
+                // inviluppo d'ampiezza: attacco a coseno, poi rilascio a coseno sull'ultimo 35%
+                double a = 1.0;
+                if (pos < attack) a = 0.5 - 0.5 * std::cos (kPi * pos / attack);
+                const int rs = len - release;
+                if (pos >= rs) a *= 0.5 + 0.5 * std::cos (kPi * (pos - rs) / release);
+                x *= a;
+                if (driven) x = std::tanh (gDrive * x) * normDrive;
+            }
+            x = hp[(size_t) k].run (x);
+            // filtro che parte chiuso e si apre (curva veloce all'inizio, morbida alla fine)
+            const double t = std::min (1.0, (double) pos / envTime);
+            const double e2 = 1.0 - (1.0 - t) * (1.0 - t);
+            double fc = cutLo * std::exp2 (octaves * e2);
+            fc = std::min (fc, e.sr * 0.45);
+            const double g = std::tan (kPi * fc / e.sr);
+            return lp[(size_t) k].run (x, g, kRes);
+        }
+        inline void advance() noexcept
+        {
+            ++pos;
+            if (pos >= len + tailLen) active = false;
+        }
+        int tailLen = 0;
+    };
+
+    void startVoice (int c) noexcept
+    {
+        // inizio del colpo: negli ultimi 12 ms si guarda l'inviluppo sopra 150 Hz; l'inizio è il primo
+        // campione dell'ultima salita oltre il 25% tra il livello di partenza (rumble, coda) e il picco,
+        // poi si torna allo zero crossing precedente (max 1.5 ms) così la copia parte pulita
+        const int64_t win = (int64_t) (0.012 * sr);
+        const int64_t w0 = std::max<int64_t> (0, now - win);
+        int64_t jMax = w0;
+        double mx = 0;
+        for (int64_t j = w0; j <= now; ++j) { const double v = hpRing[(size_t) (j & mask)]; if (v >= mx) { mx = v; jMax = j; } }
+        int64_t jMin = jMax;
+        double base = mx;
+        for (int64_t j = w0; j <= jMax; ++j) { const double v = hpRing[(size_t) (j & mask)]; if (v <= base) { base = v; jMin = j; } }
+        // ultima salita prima del picco: si parte dal picco e si torna indietro finché si resta sopra il 25%
+        // (così un picco di rumble prima dell'attacco non anticipa l'inizio)
+        const double th = base + 0.25 * (mx - base);
+        int64_t onset = jMax;
+        while (onset > jMin && hpRing[(size_t) ((onset - 1) & mask)] >= th) --onset;
+        auto monoAt = [&] (int64_t idx) { double m = 0; for (int k = 0; k < c; ++k) m += readRing (k, idx); return m; };
+        const int64_t limit = onset - (int64_t) (0.0015 * sr);
+        double prev = monoAt (onset);
+        for (int64_t j = onset - 1; j > limit && j >= 0; --j)
+        {
+            const double cur = monoAt (j);
+            if (cur == 0.0 || (cur < 0.0) != (prev < 0.0)) { onset = j + 1; break; }
+            prev = cur;
+        }
+        if (onset < 0) onset = 0;
+        lastOnset = onset;
+
+        // voce libera, altrimenti la più vecchia
+        Voice* v = nullptr;
+        for (auto& vv : voices) if (! vv.active) { v = &vv; break; }
+        if (v == nullptr) { v = &voices[0]; for (auto& vv : voices) if (vv.born < v->born) v = &vv; }
+
+        const double delayMs = std::clamp ((double) p.delayMs, kMinDelayMs, kMaxDelayMs);
+        int64_t outStart = onset + (int64_t) std::llround (delayMs * 0.001 * sr);
+        if (outStart <= now) outStart = now + 1;   // non si può suonare nel passato
+
+        v->active = true;
+        v->born = now;
+        v->srcStart = onset;
+        v->outStart = outStart;
+        v->len = std::max (8, (int) std::llround (std::clamp ((double) p.lengthMs, 5.0, kMaxLengthMs) * 0.001 * sr));
+        v->attack = std::max (1, (int) (0.0005 * sr));
+        v->release = std::max (1, (int) (v->len * 0.35));
+        v->tailLen = tailSamples;
+        v->envTime = std::max (1, (int) (std::max (1.0f, p.envTimeMs) * 0.001 * sr));
+        v->cutLo = std::clamp ((double) p.cutoffHz, 40.0, 18000.0);
+        v->octaves = std::clamp ((double) p.envAmount, 0.0, 1.0) * 8.0;
+        v->kRes = 2.0 - 1.9 * std::clamp ((double) p.resonance, 0.0, 1.0);   // k = 1/Q: 2 (Q 0.5) .. 0.1 (Q 10)
+        v->driven = p.driven;
+        v->gDrive = dbToGain (std::clamp ((double) p.driveDb, 0.0, 36.0));
+        v->normDrive = 1.0 / std::tanh (v->gDrive);
+        for (int k = 0; k < kMaxCh; ++k)
+        {
+            v->hp[(size_t) k].set (sr, std::clamp ((double) p.lowCutHz, 100.0, 500.0));
+            v->hp[(size_t) k].reset();
+            v->lp[(size_t) k].reset();
+        }
+        // pos = now - outStart (negativo: la voce aspetta il suo momento); render al campione t usa t - outStart
+        v->pos = (int) (now - outStart);
+    }
+
+    Params p;
+    double sr = 44100.0;
+    int nch = 2, ringSize = 0, mask = 0, tailSamples = 0;
+    std::array<std::vector<float>, kMaxCh> ring;
+    std::vector<float> hpRing;
+    std::array<Voice, kVoices> voices;
+    HitDetector det;
+    int64_t now = 0, hits = 0;
+    int pending = -1, confirmSamples = 192;
+    double pendingMax = 0, hitRef = 0, hitRefDecay = 0.99999;
+    double levelSm = 0.5, levelCoef = 0.999;
+};
+} // namespace bounce
