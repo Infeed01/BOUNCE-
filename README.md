@@ -2,7 +2,7 @@
 
 Il plugin del palleggio di INFEED: per ogni kick crea una copia del punch senza sub, accorciata e filtrata con un passa basso che si apre, e la piazza a tempo tra punch e sub. VST3 e AU per macOS (Apple Silicon e Intel).
 
-**Interfaccia (Fase 3):** pagina web nel plugin (WebView, come FORGE KICK): schermo con kick e palleggio sulla griglia del progetto (trascinabile), sequencer a LED, manopole Blender in pannelli (Groove, Timing, Filter, Drive, Bounces, Output), artwork per sezione con la spiegazione del controllo sotto il mouse, logo INFEED, scintille piccole. Font: licenze OFL in ui/licenses.
+**Interfaccia (Fase 3):** pagina web nel plugin (WebView, come FORGE KICK): schermo con kick e palleggio sulla griglia del progetto (trascinabile), sequencer a LED, manopole Blender in pannelli (Groove, Timing, Filter, Drive, Bounces, Output), artwork del cuore meccanico (Nano Banana 2) che pulsa quando si tocca un controllo (animazione Kling a 60 fotogrammi, come FORGE KICK), con la spiegazione del controllo sotto il mouse, logo INFEED, scintille piccole. Font: licenze OFL in ui/licenses.
 
 ## Display
 
