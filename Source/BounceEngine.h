@@ -38,6 +38,7 @@ struct Params
     bool  slope24     = true;     // 24 dB/ott (due stadi) invece di 12
     bool  envFollow   = true;     // Follow: si apre sull'attacco e richiude col decadimento; false = Open (rampa che apre)
     float variation   = 0.3f;     // micro-variazioni per colpo (pitch, livello, cutoff)
+    float ampDecay    = 1.5f;     // forma dell'inviluppo d'ampiezza: 0 = piatto (taglio come una clip), più alto = decade prima
     float levelDb     = -6.0f;    // volume del palleggio
     float sensitivity = 0.5f;     // 0..1 rilevamento colpi
     bool  solo        = false;    // ascolta solo il palleggio (per tararlo)
@@ -597,7 +598,7 @@ private:
         v->rate = rate;
         v->len = len;
         v->attack = preroll;
-        v->decayK = 1.5;
+        v->decayK = std::clamp ((double) p.ampDecay, 0.0, 8.0);
         v->normDone = false;
         v->peakIn = 1.0;
         v->tailLen = tailSamples;
