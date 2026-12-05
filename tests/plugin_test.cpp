@@ -81,10 +81,10 @@ int main()
         check (p.getLatencySamples() == 0, "latenza zero");
         check (p.apvts.getParameter ("level")->getCurrentValueAsText() == "8.0 dB" && (int) p.apvts.getRawParameterValue ("pitch")->load() == -12
                && BounceProcessor::syncNames()[(int) p.apvts.getRawParameterValue ("delaySync")->load()] == "1/8", "default = INFEED Classic (+8 dB, -12 st, 1/8)");
-        p.setCurrentProgram (1);
-        check (p.getProgramName (1) == "INFEED Classic Up" && (int) p.apvts.getRawParameterValue ("pitch")->load() == 0
+        p.applyPreset (1);
+        check (BounceProcessor::presetName (1) == "INFEED Classic Up" && (int) p.apvts.getRawParameterValue ("pitch")->load() == 0
                && BounceProcessor::syncNames()[(int) p.apvts.getRawParameterValue ("delaySync")->load()] == "1/8", "preset INFEED Classic Up (1/8)");
-        p.setCurrentProgram (0);
+        p.applyPreset (0);
         check ((int) p.apvts.getRawParameterValue ("pitch")->load() == -12 && std::abs (p.apvts.getRawParameterValue ("cutoff")->load() - 70.0f) < 0.5f, "preset INFEED Classic");
     }
     {
@@ -137,6 +137,30 @@ int main()
         juce::DynamicObject::Ptr pr = new juce::DynamicObject(); pr->setProperty ("t", "preset"); pr->setProperty ("i", 1);
         br.handle (juce::var (pr.get()));
         check ((int) p.apvts.getRawParameterValue ("pitch")->load() == 0, "ponte web: set e preset dalla pagina");
+    }
+    {
+        // revisione Fable: stato, preset, testo dei valori, messaggi malformati
+        BounceProcessor a; a.applyPreset (1); setP (a, "length", 77);
+        juce::MemoryBlock mb; a.getStateInformation (mb);
+        BounceProcessor b; setP (b, "tail", 90);   // valore "sporco" nell'istanza
+        auto xml = juce::AudioProcessor::getXmlFromBinary (mb.getData(), (int) mb.getSize());
+        xml->deleteAllChildElementsWithTagName ("PARAM");   // progetto vecchio: nessun parametro tranne...
+        auto* pe = xml->createNewChildElement ("PARAM"); pe->setAttribute ("id", "length"); pe->setAttribute ("value", 77.0);
+        juce::MemoryBlock mb2; juce::AudioProcessor::copyXmlToBinary (*xml, mb2);
+        b.setStateInformation (mb2.getData(), (int) mb2.getSize());
+        auto v = [] (BounceProcessor& p, const char* id) { return p.apvts.getRawParameterValue (id)->load(); };
+        check (std::abs (v (b, "length") - 77) < 0.01f && std::abs (v (b, "tail") - 25) < 0.01f && b.getPresetIndex() == 1,
+               "progetto vecchio: parametri mancanti tornano al default, preset ricordato");
+        check (b.getNumPrograms() == 1, "nessun parametro Program per l'host");
+        auto* cut = b.apvts.getParameter ("cutoff");
+        check (std::abs (cut->convertFrom0to1 (cut->getValueForText ("1.20 kHz")) - 1200.0f) < 5.0f
+               && std::abs (cut->convertFrom0to1 (cut->getValueForText ("800 Hz")) - 800.0f) < 2.0f, "Cutoff: testo in kHz e Hz");
+        UiBridge br (b);
+        const float before = v (b, "length");
+        juce::DynamicObject::Ptr m = new juce::DynamicObject(); m->setProperty ("t", "set"); m->setProperty ("id", "length"); m->setProperty ("n", "abc");
+        br.handle (juce::var (m.get()));
+        check (std::abs (v (b, "length") - before) < 0.01f, "messaggio malformato ignorato");
+        check (std::abs (b.getTailLengthSeconds() - 3.1) < 0.01, "coda dichiarata 3.1 s");
     }
     std::printf (fails ? "\nPROBLEMI: %d\n" : "\nTUTTO OK\n", fails);
     return fails ? 1 : 0;

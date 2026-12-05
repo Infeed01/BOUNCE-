@@ -187,7 +187,7 @@ function knob(parent,id,x,y){const p=PR[id];if(!p)return;const k=document.create
   const dlt=Math.max(-0.02,Math.min(0.02,-e.deltaY/(e.shiftKey?3000:800)))*(e.shiftKey?0.25:1);setN(id,PR[id].n+dlt);o.glow=1;drawKnob(o)},{passive:false});
  vEl.title="Click to type a value";
  vEl.addEventListener("click",()=>{if(vEl.querySelector("input"))return;const inp=document.createElement("input");inp.className="vin";inp.value=PR[id].text;vEl.textContent="";vEl.appendChild(inp);inp.focus();inp.select();
-  let done=false;const close=ok=>{if(done)return;done=true;if(ok&&inp.value.trim())send({t:"setText",id,text:inp.value});inp.remove();vEl.textContent=PR[id].text};
+  let done=false;const close=ok=>{if(done)return;done=true;if(ok&&inp.value.trim()&&inp.value.trim()!==PR[id].text)send({t:"setText",id,text:inp.value});inp.remove();vEl.textContent=PR[id].text};
   inp.addEventListener("keydown",e=>{e.stopPropagation();if(e.key==="Enter")close(true);else if(e.key==="Escape")close(false)});inp.addEventListener("blur",()=>close(true))});
  ups.push(ch=>{if(ch===id||ch==="*")drawKnob(o)});
  drawKnob(o);return o}

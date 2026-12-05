@@ -25,7 +25,12 @@ AudioProcessorValueTreeState::ParameterLayout BounceProcessor::createLayout()
     std::vector<std::unique_ptr<RangedAudioParameter>> p;
 
     auto ms = A().withLabel ("ms").withStringFromValueFunction ([] (float v, int) { return String (v, v < 10 ? 1 : 0) + " ms"; });
-    auto hz = A().withLabel ("Hz").withStringFromValueFunction ([] (float v, int) { return v >= 1000 ? String (v / 1000.0f, 2) + " kHz" : String ((int) std::round (v)) + " Hz"; });
+    auto hz = A().withLabel ("Hz").withStringFromValueFunction ([] (float v, int) { return v >= 1000 ? String (v / 1000.0f, 2) + " kHz" : String ((int) std::round (v)) + " Hz"; })
+                 .withValueFromStringFunction ([] (const String& t)   // capisce "1.2k", "1.2 kHz", "800 Hz", "800"
+                 {
+                     const float v = t.retainCharacters ("0123456789.,-").replaceCharacter (',', '.').getFloatValue();
+                     return t.containsIgnoreCase ("k") ? v * 1000.0f : v;
+                 });
     auto pct = A().withLabel ("%").withStringFromValueFunction ([] (float v, int) { return String ((int) std::round (v)) + " %"; });
     auto db = A().withLabel ("dB").withStringFromValueFunction ([] (float v, int) { return String (v, 1) + " dB"; });
 
@@ -82,6 +87,9 @@ BounceProcessor::BounceProcessor()
       apvts (*this, nullptr, "BOUNCE", createLayout())
 {
     for (int i = 0; i < 16; ++i) stepParams[(size_t) i] = apvts.getRawParameterValue ("step" + String (i + 1));
+    for (auto* prm : getParameters())
+        if (auto* r = dynamic_cast<RangedAudioParameter*> (prm)) cacheNames.push_back (r->paramID.toStdString());
+    for (auto& n : cacheNames) cache.emplace_back (n.c_str(), apvts.getRawParameterValue (n));
 }
 
 bool BounceProcessor::isBusesLayoutSupported (const BusesLayout& l) const
@@ -111,12 +119,13 @@ void BounceProcessor::processBlock (AudioBuffer<float>& buffer, MidiBuffer&)
     for (int c = getTotalNumInputChannels(); c < getTotalNumOutputChannels(); ++c) buffer.clear (c, 0, buffer.getNumSamples());
 
     bool ppqValid = false;
-    double ppqNow = 0.0;
+    double ppqNow = 0.0, ppqBar = 0.0;
     if (auto* ph = getPlayHead())
         if (auto pos = ph->getPosition())
         {
             if (auto bpm = pos->getBpm()) lastBpm = *bpm;
             if (auto ppq = pos->getPpqPosition(); ppq && pos->getIsPlaying()) { ppqValid = true; ppqNow = *ppq; }
+            if (auto bar = pos->getPpqPositionOfLastBarStart()) ppqBar = *bar;
         }
     bpmForUi.store (lastBpm);
 
@@ -153,24 +162,47 @@ void BounceProcessor::processBlock (AudioBuffer<float>& buffer, MidiBuffer&)
     for (int i = 0; i < 16; ++i) p.steps[(size_t) i] = stepParams[(size_t) i]->load() * 0.01f;
     p.ppqValid    = ppqValid;
     p.ppqAtBlock  = ppqNow;
+    p.ppqBarStart = ppqBar;
     engine.setParams (p);
 
     engine.process (buffer.getArrayOfWritePointers(), buffer.getNumChannels(), buffer.getNumSamples());
     hitCountUi.store (engine.totalHits());
 }
 
+// versione dello stato: 2 = v0.8 (preset nell'interfaccia). I parametri che un progetto vecchio non ha
+// tornano al loro default (non restano al valore dell'istanza), così ogni progetto si riapre uguale.
+static constexpr int kStateVersion = 2;
+
 void BounceProcessor::getStateInformation (MemoryBlock& destData)
 {
     auto state = apvts.copyState();
-    state.setProperty ("stateVersion", 1, nullptr);
+    state.setProperty ("stateVersion", kStateVersion, nullptr);
+    state.setProperty ("preset", presetIndex.load(), nullptr);
     if (auto xml = state.createXml()) copyXmlToBinary (*xml, destData);
 }
 
 void BounceProcessor::setStateInformation (const void* data, int sizeInBytes)
 {
-    if (auto xml = getXmlFromBinary (data, sizeInBytes))
-        if (xml->hasTagName (apvts.state.getType()))
-            apvts.replaceState (ValueTree::fromXml (*xml));
+    auto xml = getXmlFromBinary (data, sizeInBytes);
+    if (xml == nullptr || ! xml->hasTagName (apvts.state.getType())) return;
+    auto tree = ValueTree::fromXml (*xml);
+    // ogni parametro assente nel progetto salvato -> default
+    for (auto* prm : getParameters())
+        if (auto* r = dynamic_cast<RangedAudioParameter*> (prm))
+        {
+            bool found = false;
+            for (const auto& child : tree)
+                if (child.hasType ("PARAM") && child.getProperty ("id").toString() == r->paramID) { found = true; break; }
+            if (! found)
+            {
+                ValueTree pv ("PARAM");
+                pv.setProperty ("id", r->paramID, nullptr);
+                pv.setProperty ("value", r->convertFrom0to1 (r->getDefaultValue()), nullptr);
+                tree.appendChild (pv, nullptr);
+            }
+        }
+    presetIndex.store (jlimit (0, numPresets() - 1, (int) tree.getProperty ("preset", 0)));
+    apvts.replaceState (tree);
 }
 
 AudioProcessorEditor* BounceProcessor::createEditor()
@@ -198,14 +230,18 @@ const std::vector<BounceProcessor::Preset>& BounceProcessor::factoryPresets()
     return presets;
 }
 
-void BounceProcessor::setCurrentProgram (int index)
+void BounceProcessor::applyPreset (int index)
 {
     const auto& all = factoryPresets();
     if (index < 0 || index >= (int) all.size()) return;
-    currentProgram = index;
+    presetIndex.store (index);
     for (const auto& [id, value] : all[(size_t) index].values)
         if (auto* par = apvts.getParameter (id))
+        {
+            par->beginChangeGesture();
             par->setValueNotifyingHost (par->convertTo0to1 (value));
+            par->endChangeGesture();
+        }
 }
 
 AudioProcessor* JUCE_CALLTYPE createPluginFilter() { return new BounceProcessor(); }

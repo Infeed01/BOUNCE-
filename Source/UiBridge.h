@@ -54,9 +54,9 @@ public:
         }
         o->setProperty ("params", list);
         juce::Array<juce::var> pre;
-        for (int i = 0; i < proc.getNumPrograms(); ++i) pre.add (proc.getProgramName (i));
+        for (int i = 0; i < BounceProcessor::numPresets(); ++i) pre.add (BounceProcessor::presetName (i));
         o->setProperty ("presets", pre);
-        o->setProperty ("program", proc.getCurrentProgram());
+        o->setProperty ("program", proc.getPresetIndex());
         o->setProperty ("version", JucePlugin_VersionString);
         juce::Array<juce::var> sync;
         for (int i = 0; i < BounceProcessor::syncNames().size(); ++i) sync.add (BounceProcessor::syncBeats (i));
@@ -85,7 +85,7 @@ public:
         o->setProperty ("bpm", std::round (proc.getBpm() * 100.0) / 100.0);
         o->setProperty ("step", proc.getCurrentStep());
         o->setProperty ("hits", (int) proc.getHitCount());
-        o->setProperty ("program", proc.getCurrentProgram());
+        o->setProperty ("program", proc.getPresetIndex());
         if (proc.getSnapshot (snap, snapSeq))
         {
             snapSeq = snap.seq;
@@ -128,19 +128,21 @@ public:
         else if (t == "end" && r != nullptr) { if (open.contains (id)) { open.removeString (id); r->endChangeGesture(); } }
         else if (t == "set" && r != nullptr)
         {
-            const float n = juce::jlimit (0.0f, 1.0f, (float) (double) msg.getProperty ("n", 0.0));
+            const auto nv = msg.getProperty ("n", juce::var());
+            if (! (nv.isDouble() || nv.isInt() || nv.isInt64()) || ! std::isfinite ((double) nv)) return;   // messaggio malformato: ignorato
+            const float n = juce::jlimit (0.0f, 1.0f, (float) (double) nv);
             if (! open.contains (id)) { r->beginChangeGesture(); r->setValueNotifyingHost (n); r->endChangeGesture(); }
             else r->setValueNotifyingHost (n);
         }
         else if (t == "setText" && r != nullptr)
         {
-            const float n = r->getValueForText (msg.getProperty ("text", "").toString().retainCharacters ("0123456789.-+"));
+            const float n = r->getValueForText (msg.getProperty ("text", "").toString().retainCharacters ("0123456789.,-+kK"));
             r->beginChangeGesture(); r->setValueNotifyingHost (juce::jlimit (0.0f, 1.0f, n)); r->endChangeGesture();
         }
         else if (t == "preset")
         {
             const int i = (int) msg.getProperty ("i", 0);
-            if (juce::isPositiveAndBelow (i, proc.getNumPrograms())) proc.setCurrentProgram (i);
+            if (juce::isPositiveAndBelow (i, BounceProcessor::numPresets())) proc.applyPreset (i);
         }
     }
 

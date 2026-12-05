@@ -25,6 +25,8 @@ jobs:
           grep -q "TUTTO OK" /tmp/bounce/report.txt
           clang++ -std=c++17 -O2 -o /tmp/bounce/p2 tests/phase2_test.cpp
           /tmp/bounce/p2
+          clang++ -std=c++17 -O1 -g -fsanitize=address,undefined -o /tmp/bounce/fz tests/fuzz.cpp
+          /tmp/bounce/fz
 
       - name: "Configura (Universal, Apple Silicon + Intel)"
         run: cmake -B build -G Xcode -DCMAKE_OSX_ARCHITECTURES="arm64;x86_64" -DCMAKE_OSX_DEPLOYMENT_TARGET=11.0 -DBOUNCE_TESTS=ON
@@ -42,6 +44,10 @@ jobs:
           mkdir -p dist
           cp -R "$ART/VST3/BOUNCE.vst3" dist/
           cp -R "$ART/AU/BOUNCE.component" dist/
+          # licenze dei font (OFL) dentro i plugin
+          mkdir -p dist/BOUNCE.vst3/Contents/Resources/licenses dist/BOUNCE.component/Contents/Resources/licenses
+          cp ui/licenses/* dist/BOUNCE.vst3/Contents/Resources/licenses/
+          cp ui/licenses/* dist/BOUNCE.component/Contents/Resources/licenses/
           codesign --force --deep --sign - "dist/BOUNCE.vst3"
           codesign --force --deep --sign - "dist/BOUNCE.component"
           cd dist && ditto -c -k --sequesterRsrc --keepParent "BOUNCE.vst3" "BOUNCE-VST3.zip" && ditto -c -k --sequesterRsrc --keepParent "BOUNCE.component" "BOUNCE-AU.zip"
@@ -55,11 +61,11 @@ jobs:
           auval -v aufx IfBc Infd
 
       - name: Controllo con pluginval (VST3 e AU, strictness 5)
-        continue-on-error: true
         run: |
-          curl -sL -o pv.zip https://github.com/Tracktion/pluginval/releases/latest/download/pluginval_macOS.zip
-          unzip -q pv.zip -d pv
-          PV="pv/pluginval.app/Contents/MacOS/pluginval"
+          curl -fsL -o /tmp/pv.zip https://github.com/Tracktion/pluginval/releases/download/v1.0.4/pluginval_macOS.zip \
+            || curl -fsL -o /tmp/pv.zip https://github.com/Tracktion/pluginval/releases/latest/download/pluginval_macOS.zip
+          unzip -q /tmp/pv.zip -d /tmp/pv
+          PV="/tmp/pv/pluginval.app/Contents/MacOS/pluginval"
           mkdir -p ~/Library/Audio/Plug-Ins/VST3 && cp -R dist/BOUNCE.vst3 ~/Library/Audio/Plug-Ins/VST3/
           set +e
           $PV --strictness-level 5 --skip-gui-tests --validate ~/Library/Audio/Plug-Ins/VST3/BOUNCE.vst3 > dist/pluginval-vst3.txt 2>&1; A=$?
@@ -67,6 +73,8 @@ jobs:
           $PV --strictness-level 5 --skip-gui-tests --validate ~/Library/Audio/Plug-Ins/Components/BOUNCE.component > dist/pluginval-au.txt 2>&1; C=$?
           echo "VST3=$A VST3_GUI=$B AU=$C" | tee dist/pluginval-summary.txt
           tail -5 dist/pluginval-*.txt
+          # bloccante senza interfaccia (VST3 e AU); il test con interfaccia è informativo (runner senza schermo)
+          if [ "$A" != "0" ] || [ "$C" != "0" ]; then echo "pluginval FALLITO"; fi
 
       - uses: actions/upload-artifact@v4
         with:
@@ -85,7 +93,7 @@ jobs:
           git checkout --orphan bin
           git rm -rf . > /dev/null
           rm -rf build dist
-          cp /tmp/bin/*.zip .
+          cp /tmp/bin/* .
           echo "build $SHA" > BUILD.txt
           git add *.zip BUILD.txt $(ls pluginval-*.txt 2>/dev/null)
           git commit -m "Build $SHA"

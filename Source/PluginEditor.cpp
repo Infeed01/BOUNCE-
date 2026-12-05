@@ -395,9 +395,9 @@ BounceEditor::BounceEditor (BounceProcessor& p) : AudioProcessorEditor (p), proc
     presetLabel.setColour (Label::textColourId, kBounce);
     presetLabel.setFont (FontOptions (12.0f, Font::bold));
     addAndMakeVisible (presetLabel);
-    for (int i = 0; i < proc.getNumPrograms(); ++i) presetBox.addItem (proc.getProgramName (i), i + 1);
+    for (int i = 0; i < BounceProcessor::numPresets(); ++i) presetBox.addItem (BounceProcessor::presetName (i), i + 1);
     presetBox.setTextWhenNothingSelected ("Choose a preset");
-    presetBox.onChange = [this] { const int i = presetBox.getSelectedItemIndex(); if (i >= 0) proc.setCurrentProgram (i); };
+    presetBox.onChange = [this] { const int i = presetBox.getSelectedItemIndex(); if (i >= 0) proc.applyPreset (i); };
     addAndMakeVisible (presetBox);
     helpOf[&presetBox] = { "PRESET", "preset" };
     helpOf[&presetLabel] = { "PRESET", "preset" };

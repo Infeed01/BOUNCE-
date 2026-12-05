@@ -102,8 +102,11 @@ namespace fold
                 const float p = 1.0f + 9.0f * c;
                 const float ax = std::abs (x);
                 // sopra 1 si usa la forma equivalente 1/(1+ax^-2p)^(1/2p): niente overflow (prima i picchi forti davano 0)
-                const float y = ax <= 1.0f ? ax / std::pow (1.0f + std::pow (ax, 2.0f * p), 1.0f / (2.0f * p))
-                                           : 1.0f / std::pow (1.0f + std::pow (ax, -2.0f * p), 1.0f / (2.0f * p));
+                // stessa curva, con exp2/log2 al posto di pow (più veloce: gira 4 volte per campione nell'oversampling)
+                if (ax < 1.0e-6f) return x;
+                const float l = std::log2 (ax), k2 = 2.0f * p;
+                const float y = ax <= 1.0f ? ax * std::exp2 (-std::log2 (1.0f + std::exp2 (k2 * l)) / k2)
+                                           : std::exp2 (-std::log2 (1.0f + std::exp2 (-k2 * l)) / k2);
                 return std::copysign (y, x);
             }
             case HardClip:

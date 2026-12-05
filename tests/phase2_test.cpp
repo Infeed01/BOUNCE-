@@ -1,5 +1,6 @@
 // Test Fase 2: multi-bounce con curva pallina, decay, pitch, sequencer a 16 step, swing, humanize, macro.
 #include "../Source/BounceEngine.h"
+#include <chrono>
 #include <cstdio>
 #include <vector>
 
@@ -149,6 +150,35 @@ int main()
         const auto sh = bounceStarts (hi, k2, k2 + (int64_t) (0.3 * SR)), sl = bounceStarts (lo, k2, k2 + (int64_t) (0.3 * SR));
         std::printf ("     macro 100%%: %zu rimbalzi, picco %.3f | macro 0%%: %zu rimbalzi, picco %.3f\n", sh.size(), peakIn (hi, k2, k2 + 14400), sl.size(), peakIn (lo, k2, k2 + 14400));
         check (sh.size() == 4 && sl.size() == 1 && peakIn (hi, k2, k2 + 14400) > 2 * peakIn (lo, k2, k2 + 14400), "macro BOUNCE");
+    }
+    {   // B1 (revisione Fable): pitch 0 + Variation: nessun palleggio deve sparire (cast fuori range su x86)
+        const int st16 = (int) (SR * 0.1), nk = 1500;
+        std::vector<float> roll ((size_t) (st16 * nk + SR), 0.0f);
+        for (int b = 0; b < nk; ++b) for (int i = 0; i < (int) (SR * 0.06); ++i)
+        { const double t = i / SR; roll[(size_t) (b * st16 + 2400 + i)] = (float) (0.8 * std::sin (2 * bounce::kPi * (60 + 300 * std::exp (-t * 60)) * t) * std::exp (-t * 30)); }
+        bounce::Params p; p.delayMs = 30; p.lengthMs = 20; p.variation = 1.0f;
+        auto w = run (p, roll, 2400, false);
+        int weak = 0; float ref = 0;
+        std::vector<float> pk;
+        for (int b = 2; b < nk - 1; ++b) pk.push_back (peakIn (w, b * st16 + 2400 + (int) (0.025 * SR), b * st16 + 2400 + (int) (0.06 * SR)));
+        for (float x : pk) ref = std::max (ref, x);
+        for (float x : pk) if (x < ref * 0.3f) ++weak;
+        std::printf ("     %zu kick con Variation 100%%: palleggi quasi muti %d\n", pk.size(), weak);
+        check (weak == 0, "nessun palleggio sparisce con pitch 0 + Variation");
+    }
+    {   // B3/I1: rullata a sedicesimi, 4 rimbalzi, Length 250, Driven: CPU limitata dal tetto di voci
+        std::vector<float> roll ((size_t) (SR * 20), 0.0f);
+        const int st16 = (int) (SR * 60 / 160 / 4);
+        for (int b = 0; b * st16 + (int) (SR * 0.06) < (int) roll.size(); ++b) for (int i = 0; i < (int) (SR * 0.06); ++i)
+        { const double t = i / SR; roll[(size_t) (b * st16 + i)] += (float) (0.8 * std::sin (2 * bounce::kPi * (60 + 300 * std::exp (-t * 60)) * t) * std::exp (-t * 30)); }
+        bounce::Params p; p.delayMs = 60; p.lengthMs = 250; p.bounces = 4; p.driven = true; p.driveType = 0; p.bpm = 160;
+        bounce::Engine e; e.setParams (p); e.prepare (SR, 2);
+        std::vector<float> L = roll, R = roll;
+        const auto t0 = std::chrono::steady_clock::now();
+        for (size_t s0 = 0; s0 < L.size(); s0 += 512) { float* ch[2] = { L.data() + s0, R.data() + s0 }; e.process (ch, 2, (int) std::min<size_t> (512, L.size() - s0)); }
+        const double cpu = std::chrono::duration<double> (std::chrono::steady_clock::now() - t0).count() / 20.0 * 100.0;
+        std::printf ("     caso estremo (sedicesimi, 4 rimbalzi, 250 ms, Driven, stereo 48 kHz): %.1f%% di un core\n", cpu);
+        check (cpu < 30.0, "CPU limitata nel caso estremo (prima della correzione: ~64%)");
     }
     std::printf (fails ? "\nPROBLEMI: %d\n" : "\nTUTTO OK\n", fails);
     return fails ? 1 : 0;

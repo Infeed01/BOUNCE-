@@ -1,6 +1,8 @@
 #pragma once
 #include <juce_audio_processors/juce_audio_processors.h>
 #include "BounceEngine.h"
+#include <cstring>
+#include <string>
 
 class BounceProcessor : public juce::AudioProcessor
 {
@@ -21,14 +23,20 @@ public:
     bool acceptsMidi() const override { return false; }
     bool producesMidi() const override { return false; }
     bool isMidiEffect() const override { return false; }
-    double getTailLengthSeconds() const override { return 0.9; }
+    double getTailLengthSeconds() const override { return 3.1; }   // 4 rimbalzi x 600 ms + Length + coda del Metal
 
     struct Preset { juce::String name; std::vector<std::pair<juce::String, float>> values; };
     static const std::vector<Preset>& factoryPresets();
-    int getNumPrograms() override { return (int) factoryPresets().size(); }
-    int getCurrentProgram() override { return currentProgram; }
-    void setCurrentProgram (int index) override;
-    const juce::String getProgramName (int index) override { return juce::isPositiveAndBelow (index, getNumPrograms()) ? factoryPresets()[(size_t) index].name : juce::String(); }
+    // i preset stanno nell'interfaccia (applyPreset), non nei "programmi" dell'host: così l'host non crea
+    // un parametro Program automatizzabile che sovrascrive 21 parametri
+    int getNumPrograms() override { return 1; }
+    int getCurrentProgram() override { return 0; }
+    void setCurrentProgram (int) override {}
+    const juce::String getProgramName (int) override { return "BOUNCE"; }
+    void applyPreset (int index);                      // dall'interfaccia, con gesture per l'automazione
+    int getPresetIndex() const { return presetIndex.load(); }
+    static int numPresets() { return (int) factoryPresets().size(); }
+    static juce::String presetName (int i) { return juce::isPositiveAndBelow (i, numPresets()) ? factoryPresets()[(size_t) i].name : juce::String(); }
     void changeProgramName (int, const juce::String&) override {}
 
     void getStateInformation (juce::MemoryBlock& destData) override;
@@ -50,10 +58,17 @@ public:
     juce::AudioProcessorValueTreeState apvts;
 
 private:
-    float param (const char* id) const { return apvts.getRawParameterValue (id)->load(); }
+    // puntatori ai parametri trovati una volta sola nel costruttore (niente ricerche per nome nel blocco audio)
+    float param (const char* id) const
+    {
+        for (const auto& [name, ptr] : cache) if (std::strcmp (name, id) == 0) return ptr->load();
+        return apvts.getRawParameterValue (id)->load();
+    }
+    std::vector<std::pair<const char*, std::atomic<float>*>> cache;
+    std::vector<std::string> cacheNames;
     bounce::Engine engine;
     double lastBpm = 140.0;
-    int currentProgram = 0;
+    std::atomic<int> presetIndex { 0 };
     std::atomic<double> bpmForUi { 140.0 };
     std::atomic<int64_t> hitCountUi { 0 };
     std::array<std::atomic<float>*, 16> stepParams {};

@@ -2,6 +2,7 @@
 #include "../Source/BounceEngine.h"
 #include <cstdio>
 #include <random>
+#include <limits>
 int main()
 {
     std::mt19937 rng (7);
@@ -11,6 +12,7 @@ int main()
         for (int run = 0; run < 40; ++run)
         {
             bounce::Engine e; bounce::Params p; e.prepare (sr, 2);
+            int injected = 0;
             std::vector<float> L ((size_t) (sr * 2)), R;
             double ph = 0;
             for (size_t i = 0; i < L.size(); ++i)
@@ -32,12 +34,17 @@ int main()
                 p.swing = u (rng); p.humanizeMs = 10 * u (rng); p.macro = u (rng); p.ppqValid = u (rng) > 0.5f; p.ppqAtBlock = u (rng) * 64; p.bpm = 60 + u (rng) * 140;
                 for (auto& st : p.steps) st = u (rng);
                 e.setParams (p);
-                const int n = std::min<int> ((int) (L.size() - s0), 1 + (int) (u (rng) * 2048));
+                const int n = std::min<int> ((int) (L.size() - s0), (int) (u (rng) * 2048));   // anche blocchi da 0 campioni
+                if (u (rng) < 0.01f && n > 0) { L[s0] = std::numeric_limits<float>::quiet_NaN(); ++injected; }   // ingresso NaN ogni tanto
                 float* ch[2] = { L.data() + s0, R.data() + s0 };
                 e.process (ch, 2, n);
                 s0 += (size_t) n;
             }
-            for (float x : L) { if (! std::isfinite (x)) ++bad; worst = std::max (worst, (double) std::abs (x)); }
+            // un NaN in ingresso esce NaN solo in quel campione (il dry passa intatto): non deve contagiare il palleggio
+            int nanOut = 0; for (float x : L) nanOut += std::isnan (x) ? 1 : 0;
+            if (nanOut > injected) bad += nanOut - injected;
+            injected = 0;
+            for (float x : R) { if (! std::isfinite (x)) ++bad; worst = std::max (worst, (double) std::abs (x)); }
         }
     std::printf ("fuzz: NaN/Inf %d, picco massimo %.2f\n", bad, worst);
     return bad ? 1 : 0;

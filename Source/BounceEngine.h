@@ -9,6 +9,7 @@
 
 #include <algorithm>
 #include <atomic>
+#include <mutex>
 #include <array>
 #include <cmath>
 #include <cstdint>
@@ -56,6 +57,7 @@ struct Params
     std::array<float, 16> steps { 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1 };   // probabilità per sedicesimo della battuta
     bool  ppqValid    = false;    // trasporto attivo: posizione in battuta nota
     double ppqAtBlock = 0.0;      // posizione (in quarti) del primo campione del blocco
+    double ppqBarStart = 0.0;     // inizio dell'ultima battuta (in quarti), dall'host
 };
 
 // ------------------------------------------------------------------ filtri
@@ -199,7 +201,7 @@ struct Snapshot
 class Engine
 {
 public:
-    static constexpr int kMaxCh = 2, kVoices = 32;
+    static constexpr int kMaxCh = 2, kVoices = 32, kMaxVoicesUsed = 24, kMaxSounding = 8;
     static constexpr double kMaxDelayMs = 600.0, kMaxLengthMs = 250.0, kMinDelayMs = 8.0;
 
     void prepare (double sampleRate, int numChannels)
@@ -214,7 +216,12 @@ public:
         wetRing.assign ((size_t) ringSize, 0.0f);
         capMax = (int) (sr * kCapMaxMs * 0.001) + 8;
         for (auto& v : voices) for (auto& b : v.combBuf) b.assign ((size_t) std::max (64, (int) (sr / 20.0) + 4), 0.0f);
-        for (auto& b : snaps) { b.in.assign ((size_t) capMax, 0.0f); b.wet.assign ((size_t) capMax, 0.0f); b.sr = sr; }
+        {
+            // la UI può leggere le istantanee mentre l'host richiama prepare: si riallocano sotto lock
+            std::lock_guard<std::mutex> lk (snapMutex);
+            for (auto& b : snaps) { b.in.assign ((size_t) capMax, 0.0f); b.wet.assign ((size_t) capMax, 0.0f); b.sr = sr; b.n = 0; }
+            snapSeq.store (0);
+        }
         mask = ringSize - 1;
         det.prepare (sr);
         det.setSensitivity (p.sensitivity);
@@ -251,6 +258,7 @@ public:
     int process (float* const* ch, int numCh, int n) noexcept
     {
         const int c = std::min (numCh, nch);
+        if (c <= 0 || n <= 0) return 0;
         blockStart = now;
         const double levelTarget = dbToGain (p.levelDb);
         int found = 0;
@@ -260,7 +268,8 @@ public:
             double mono = 0, peak = 0;
             for (int k = 0; k < c; ++k)
             {
-                const float x = ch[k][i];
+                float x = ch[k][i];
+                if (! std::isfinite (x)) x = 0.0f;   // un NaN/Inf in ingresso non deve bloccare il rilevatore
                 ring[(size_t) k][(size_t) (now & mask)] = x;
                 mono += x; peak = std::max (peak, (double) std::abs (x));
             }
@@ -310,6 +319,7 @@ public:
     // per il display (thread della grafica): copia l'ultima istantanea se è nuova rispetto a lastSeq
     bool copySnapshot (Snapshot& dst, uint32_t lastSeq) const
     {
+        std::lock_guard<std::mutex> lk (snapMutex);   // mai preso dal thread audio
         for (int attempt = 0; attempt < 3; ++attempt)
         {
             const uint32_t s0 = snapSeq.load (std::memory_order_acquire);
@@ -336,7 +346,7 @@ private:
         int64_t srcStart = 0, outStart = 0, born = 0;
         int len = 0, pos = 0, attack = 1, envTime = 1, envAtk = 1, tailLen = 0, fadeOut = 480;
         double cutLo = 400, octaves = 1, kRes = 1.4, resComp = 1, gDrive = 1, character = 0.3, osFs = 192000;
-        bool driven = false, slope24 = true, envFollow = true, normDone = false;
+        bool driven = false, slope24 = true, envFollow = true, normDone = false, dying = false;
         double gain = 1.0, rate = 1.0, peakIn = 1.0, decayK = 1.5;
         int driveType = 0, filterType = 0, chans = 2, combPos = 0;
         double resAmt = 0.2, combPeriod = 100, combFb = 0.8, gCache = 0, mCache = 0;
@@ -379,7 +389,7 @@ private:
 
         inline double renderRaw (const Engine& e, int k) noexcept
         {
-            if (! normDone) normalise (e);
+            if (driven && ! normDone) normalise (e);
             double x = 0.0;
             if (pos < len)
             {
@@ -485,6 +495,14 @@ private:
             ++pos;
             if (pos >= len + tailLen) active = false;
         }
+        // sfuma e libera la voce in "samples" campioni (usato quando ci sono troppe voci)
+        void fadeAway (int samples) noexcept
+        {
+            dying = true;
+            if (pos < 0) { active = false; return; }   // non ha ancora suonato: si libera subito
+            const int end = pos + samples;
+            if (end < len + tailLen) { tailLen = end - len; fadeOut = std::min (fadeOut, samples); }
+        }
     };
 
     void startVoice (int c) noexcept
@@ -550,7 +568,7 @@ private:
         {
             // sequencer: in che sedicesimo della battuta cade questo kick
             ppqOn = p.ppqAtBlock + (double) (onset - blockStart) / spb;
-            const int step = ((int) std::floor (ppqOn * 4.0 + 0.25) % 16 + 16) % 16;
+            const int step = ((int) std::floor ((ppqOn - p.ppqBarStart) * 4.0 + 0.25) % 16 + 16) % 16;
             lastStep = step;
             if (rnd() >= std::clamp ((double) p.steps[(size_t) step], 0.0, 1.0)) return;   // questo kick niente palleggio
         }
@@ -580,12 +598,32 @@ private:
         }
     }
 
+    // voce per un nuovo rimbalzo. Tetto: max 24 voci in totale e 8 che suonano insieme (CPU limitata
+    // anche con rullate, 4 rimbalzi e drive). Oltre il tetto la voce più vecchia sfuma in 3 ms (niente click)
+    // e intanto si usa uno slot libero; solo se non c'è proprio niente si riusa la più vecchia.
+    Voice* allocVoice() noexcept
+    {
+        int total = 0, sounding = 0;
+        Voice* oldest = nullptr; Voice* oldestSounding = nullptr;
+        for (auto& vv : voices)
+            if (vv.active && ! vv.dying)
+            {
+                ++total;
+                if (oldest == nullptr || vv.born < oldest->born) oldest = &vv;
+                if (vv.pos >= 0) { ++sounding; if (oldestSounding == nullptr || vv.born < oldestSounding->born) oldestSounding = &vv; }
+            }
+        const int fade = std::max (8, (int) (0.003 * sr));
+        if (sounding >= kMaxSounding && oldestSounding != nullptr) oldestSounding->fadeAway (fade);
+        else if (total >= kMaxVoicesUsed && oldest != nullptr) oldest->fadeAway (fade);
+        for (auto& vv : voices) if (! vv.active) return &vv;
+        Voice* v = &voices[0];
+        for (auto& vv : voices) if (vv.born < v->born) v = &vv;
+        return v;
+    }
+
     void startOne (int64_t onset, int c, double atMs, double gain, double shrink, double rate, double envMul, double cutMul) noexcept
     {
-        // voce libera, altrimenti la più vecchia
-        Voice* v = nullptr;
-        for (auto& vv : voices) if (! vv.active) { v = &vv; break; }
-        if (v == nullptr) { v = &voices[0]; for (auto& vv : voices) if (vv.born < v->born) v = &vv; }
+        Voice* v = allocVoice();
 
         // pre-roll di 1.5 ms prima del colpo (la dissolvenza sta lì, non sul transiente) e, col drive,
         // compensazione della latenza dell'oversampling: il transiente esce comunque esattamente al Delay
@@ -598,10 +636,15 @@ private:
 
         int len = preroll + std::max (8, (int) std::llround (std::clamp ((double) p.lengthMs, 5.0, kMaxLengthMs) * shrink * 0.001 * sr));
         if (rate > 1.0)   // pitch in su: la copia legge più in fretta, non deve superare l'audio già arrivato
-            len = std::max (preroll + 8, std::min (len, (int) ((double) (outStart - srcStart - 4) / (rate - 1.0))));
-        if (outStart - srcStart + (int64_t) (len * rate) > (int64_t) ringSize - 16) return;   // troppo lontano per il buffer
+        {
+            // confronto in double: con rate appena sopra 1 il quoziente supera INT_MAX (cast indefinito su x86)
+            const double maxLen = (double) (outStart - srcStart - 4) / (rate - 1.0);
+            if (maxLen < (double) len) len = std::max (preroll + 8, (int) maxLen);
+        }
+        if (outStart - srcStart + (int64_t) len > (int64_t) ringSize - 16) return;   // troppo lontano per il buffer
 
         v->active = true;
+        v->dying = false;
         v->born = now;
         v->srcStart = srcStart;
         v->outStart = outStart;
@@ -679,6 +722,7 @@ private:
     std::vector<float> wetRing;
     std::array<Snapshot, 2> snaps;
     std::atomic<uint32_t> snapSeq { 0 };
+    mutable std::mutex snapMutex;
     int64_t capStart = 0, capEnd = -1;
     int capMax = 0;
     double capDelayMs = 0;
