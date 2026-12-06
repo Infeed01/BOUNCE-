@@ -1,0 +1,48 @@
+     palleggio a 214.6 ms (atteso a 140 BPM = 214.3 ms)
+OK   delay a tempo (default 1/8)
+OK   delay libero 70 ms
+     con Offset +10: palleggio a 63.9 ms (atteso 63.6)
+OK   Offset +10 ms sul delay a tempo
+OK   Offset -15 ms sul delay in ms
+OK   funziona in mono
+OK   salvataggio e ricarica del progetto
+OK   latenza zero
+OK   default = INFEED Classic (+8 dB, nota originale, 1/8)
+OK   preset INFEED Classic Up (1/8)
+OK   preset INFEED Classic
+OK   display: istantanea del colpo con il palleggio
+OK   trascina a tempo: aggancio a 1/16
+OK   trascina con Cmd: 1/32 + 4 ms
+OK   trascina in ms: aggancio alla terzina 1/32T
+OK   spiegazione per ogni controllo
+OK   editor disegnato
+OK   ponte web: init e istantanea
+OK   ponte web: set e preset dalla pagina
+OK   progetto vecchio: parametri mancanti tornano al default, preset ricordato
+OK   nessun parametro Program per l'host
+OK   Cutoff: testo in kHz e Hz
+OK   messaggio malformato ignorato
+OK   coda dichiarata 3.1 s
+     INFEED Classic     kick:  10 colpi ->  10 raffiche, picco 0.68
+OK   preset INFEED Classic
+     INFEED Classic Up  kick:  10 colpi ->  10 raffiche, picco 0.92
+OK   preset INFEED Classic Up
+     Double Tap         kick:  10 colpi ->  20 raffiche, picco 0.76
+OK   preset Double Tap
+     Rubber Ball        kick:  10 colpi ->  20 raffiche, picco 0.69
+OK   preset Rubber Ball
+     Metal Heart        kick:  10 colpi ->  10 raffiche, picco 0.90
+OK   preset Metal Heart
+     Formant Ghost      kick:  10 colpi ->  10 raffiche, picco 0.68
+OK   preset Formant Ghost
+     Triplet Drop       kick:  10 colpi ->  10 raffiche, picco 0.68
+OK   preset Triplet Drop
+     Hat Ghost          hat :  38 colpi ->  39 raffiche, picco 0.56
+OK   preset Hat Ghost
+     Hat Roll           hat :  38 colpi -> 149 raffiche, picco 0.56
+OK   preset Hat Roll
+     Hat Shuffle        hat :  38 colpi ->  38 raffiche, picco 0.56
+OK   preset Hat Shuffle
+OK   preset: reset ai default prima di applicare
+
+TUTTO OK

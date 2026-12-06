@@ -1,0 +1,27 @@
+     3 rimbalzi, Ball 0: inizi a 45.3 90.4 135.5 ms (attesi 45, 90, 135)
+OK   multi-bounce equidistante
+     livello 2° rimbalzo rispetto al 1°: -5.7 dB (Decay -6, più filtro più chiuso)
+OK   ogni rimbalzo più basso (Decay)
+     3 rimbalzi, Ball 50%: a 45.0 76.5 98.5 ms (attesi 45, 76.5, 98.6)
+OK   curva pallina: i rimbalzi si avvicinano
+OK   curva pallina: il primo resta sul Delay
+     pitch +12: zero crossing x2.00 (atteso ~x2)
+OK   Pitch +12 = un'ottava sopra
+OK   Pitch Step +7 su 3 rimbalzi: stabile
+     sequencer: kick 16, con palleggio 8 (attesi 8 su 16)
+OK   sequencer: palleggio solo sugli step accesi
+     probabilità 50%: 6 kick su 16 con palleggio
+OK   probabilità 50%: varia da battuta a battuta
+OK   trasporto fermo: palleggio su tutti i kick
+     swing 100% su 1/16: palleggio a 143.1 ms (atteso 142.9)
+OK   swing sui sedicesimi in levare
+     humanize 5 ms: inizi tra 40.8 e 49.8 ms
+OK   humanize: timing che varia entro i limiti
+     macro 100%: 4 rimbalzi, picco 0.540 | macro 0%: 1 rimbalzi, picco 0.123
+OK   macro BOUNCE
+     1497 kick con Variation 100%: palleggi quasi muti 0
+OK   nessun palleggio sparisce con pitch 0 + Variation
+     caso estremo (sedicesimi, 4 rimbalzi, 250 ms, Driven, stereo 48 kHz): 40.5% di un core
+     (in CI la CPU si misura soltanto: le macchine condivise non sono affidabili per i tempi)
+
+TUTTO OK

@@ -1,0 +1,1 @@
+fuzz: NaN/Inf 0, picco massimo 11.31
