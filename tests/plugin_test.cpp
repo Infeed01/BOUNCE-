@@ -11,6 +11,17 @@ static void setP (BounceProcessor& p, const char* id, float v)
 }
 
 static int fails = 0;
+// cartella dei file di controllo: /tmp/bounce su Mac e Linux, la cartella temporanea su Windows
+static juce::File outFile (const char* name)
+{
+   #if JUCE_WINDOWS
+    auto d = juce::File::getSpecialLocation (juce::File::tempDirectory).getChildFile ("bounce");
+   #else
+    juce::File d ("/tmp/bounce");
+   #endif
+    d.createDirectory();
+    return d.getChildFile (name);
+}
 static void check (bool ok, const char* what) { std::printf ("%s %s\n", ok ? "OK  " : "FAIL", what); if (! ok) ++fails; }
 
 // render di 2 s di kick a 140 BPM; ritorna il primo campione del palleggio (solo) dopo il secondo kick
@@ -36,6 +47,47 @@ static int firstBounceSample (BounceProcessor& p, int channels)
     }
     for (int i = step; i < N; ++i) if (std::abs (out[(size_t) i]) > 1e-4f) return i - step;
     return -1;
+}
+
+
+// render di un preset in solo su kick (4/4) o hi-hat (sedicesimi) a 140 BPM: conta i colpi d'ingresso e le raffiche del palleggio
+struct PresetRender { int inHits = 0, bursts = 0; float peak = 0; bool finite = true; };
+static PresetRender renderPreset (int index, bool hats)
+{
+    BounceProcessor p; p.applyPreset (index); setP (p, "solo", 1);
+    const double sr = 48000; const int B = 480, N = B * 400, step = (int) (sr * 60 / 140 / (hats ? 4 : 1));
+    p.setPlayConfigDetails (2, 2, sr, B); p.prepareToPlay (sr, B);
+    juce::AudioBuffer<float> buf (2, B); juce::MidiBuffer m; juce::Random rnd (7);
+    PresetRender r; double ph = 0, lp = 0; int hold = 0;
+    for (int s = 0; s < N; s += B)
+    {
+        for (int i = 0; i < B; ++i)
+        {
+            const int n = s + i, k = n % step; const double t = k / sr; float x;
+            if (k == 0) ++r.inHits;
+            if (hats)
+            {   // rumore passa-alto con accenti: forte sui quarti, piano sugli altri
+                const double w = rnd.nextFloat() * 2 - 1, hp = w - lp; lp = w;
+                x = (float) (hp * ((n / step) % 4 == 0 ? 0.35 : 0.18) * std::exp (-t * 90));
+            }
+            else
+            {
+                ph += 2 * juce::MathConstants<double>::pi * (48 + 260 * std::exp (-t * 45)) / sr;
+                x = (float) (0.8 * std::sin (ph) * std::exp (-t * 8));
+            }
+            buf.setSample (0, i, x); buf.setSample (1, i, x);
+        }
+        p.processBlock (buf, m);
+        for (int i = 0; i < B; ++i)
+        {
+            const float y = buf.getSample (0, i);
+            if (! std::isfinite (y)) r.finite = false;
+            r.peak = std::max (r.peak, std::abs (y));
+            if (std::abs (y) > 0.01f) { if (hold == 0) ++r.bursts; hold = (int) (sr * 0.006); }
+            else if (hold > 0) --hold;
+        }
+    }
+    return r;
 }
 
 int main()
@@ -79,13 +131,13 @@ int main()
     {
         BounceProcessor p;
         check (p.getLatencySamples() == 0, "latenza zero");
-        check (p.apvts.getParameter ("level")->getCurrentValueAsText() == "8.0 dB" && (int) p.apvts.getRawParameterValue ("pitch")->load() == -12
-               && BounceProcessor::syncNames()[(int) p.apvts.getRawParameterValue ("delaySync")->load()] == "1/8", "default = INFEED Classic (+8 dB, -12 st, 1/8)");
+        check (p.apvts.getParameter ("level")->getCurrentValueAsText() == "8.0 dB" && (int) p.apvts.getRawParameterValue ("pitch")->load() == 0
+               && BounceProcessor::syncNames()[(int) p.apvts.getRawParameterValue ("delaySync")->load()] == "1/8", "default = INFEED Classic (+8 dB, nota originale, 1/8)");
         p.applyPreset (1);
         check (BounceProcessor::presetName (1) == "INFEED Classic Up" && (int) p.apvts.getRawParameterValue ("pitch")->load() == 0
                && BounceProcessor::syncNames()[(int) p.apvts.getRawParameterValue ("delaySync")->load()] == "1/8", "preset INFEED Classic Up (1/8)");
         p.applyPreset (0);
-        check ((int) p.apvts.getRawParameterValue ("pitch")->load() == -12 && std::abs (p.apvts.getRawParameterValue ("cutoff")->load() - 70.0f) < 0.5f, "preset INFEED Classic");
+        check ((int) p.apvts.getRawParameterValue ("pitch")->load() == 0 && std::abs (p.apvts.getRawParameterValue ("cutoff")->load() - 70.0f) < 0.5f, "preset INFEED Classic");
     }
     {
         // display: dopo qualche kick c'è un'istantanea con kick e palleggio
@@ -118,7 +170,7 @@ int main()
         // immagine dell'editor per controllo visivo
         ed.setBounds (0, 0, ed.getWidth(), ed.getHeight());
         auto img = ed.createComponentSnapshot (ed.getLocalBounds(), true, 1.0f);
-        juce::File f ("/tmp/bounce/editor.png"); f.deleteFile();
+        juce::File f (outFile ("editor.png")); f.deleteFile();
         juce::FileOutputStream os (f); juce::PNGImageFormat().writeImageToStream (img, os);
         check (img.isValid(), "editor disegnato");
     }
@@ -129,9 +181,9 @@ int main()
         const auto init = br.makeInit();
         firstBounceSample (p, 2);
         const auto tick = br.makeTick();
-        juce::File ("/tmp/bounce/init.json").replaceWithText (juce::JSON::toString (init, true));
-        juce::File ("/tmp/bounce/tick.json").replaceWithText (juce::JSON::toString (tick, true));
-        check (init["params"].size() > 40 && init["presets"].size() == 2 && tick.hasProperty ("snap") && tick["snap"]["in"].size() > 100, "ponte web: init e istantanea");
+        outFile ("init.json").replaceWithText (juce::JSON::toString (init, true));
+        outFile ("tick.json").replaceWithText (juce::JSON::toString (tick, true));
+        check (init["params"].size() > 40 && init["presets"].size() == BounceProcessor::numPresets() && tick.hasProperty ("snap") && tick["snap"]["in"].size() > 100, "ponte web: init e istantanea");
         juce::DynamicObject::Ptr m = new juce::DynamicObject(); m->setProperty ("t", "set"); m->setProperty ("id", "length"); m->setProperty ("n", 0.0);
         br.handle (juce::var (m.get()));
         juce::DynamicObject::Ptr pr = new juce::DynamicObject(); pr->setProperty ("t", "preset"); pr->setProperty ("i", 1);
@@ -161,6 +213,22 @@ int main()
         br.handle (juce::var (m.get()));
         check (std::abs (v (b, "length") - before) < 0.01f, "messaggio malformato ignorato");
         check (std::abs (b.getTailLengthSeconds() - 3.1) < 0.01, "coda dichiarata 3.1 s");
+    }
+    {
+        // tutti i preset: suonano, niente NaN, niente picchi assurdi; quelli HAT rispondono a ogni hi-hat
+        for (int i = 0; i < BounceProcessor::numPresets(); ++i)
+        {
+            const auto name = BounceProcessor::presetName (i);
+            const bool hats = name.startsWith ("Hat");
+            const auto r = renderPreset (i, hats);
+            const int minBursts = (int) (r.inHits * (hats ? 0.85 : 0.9));
+            std::printf ("     %-18s %s: %3d colpi -> %3d raffiche, picco %.2f\n", name.toRawUTF8(), hats ? "hat " : "kick", r.inHits, r.bursts, r.peak);
+            check (r.finite && r.peak > 0.02f && r.peak < 4.0f && r.bursts >= minBursts, ("preset " + name).toRawUTF8());
+        }
+        // un preset dopo l'altro: i parametri non toccati dal preset tornano al default
+        BounceProcessor q; q.applyPreset (BounceProcessor::numPresets() - 1); q.applyPreset (0);
+        check (q.apvts.getRawParameterValue ("swing")->load() == 0.0f && q.apvts.getRawParameterValue ("lowCut")->load() == 120.0f
+               && q.apvts.getRawParameterValue ("sensitivity")->load() == 50.0f, "preset: reset ai default prima di applicare");
     }
     std::printf (fails ? "\nPROBLEMI: %d\n" : "\nTUTTO OK\n", fails);
     return fails ? 1 : 0;

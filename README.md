@@ -16,8 +16,18 @@ Mostra l'ultimo kick (grigio) con il suo palleggio (arancio) sulla griglia del p
 
 ## Preset
 
-- **INFEED Classic** (suono di partenza): il palleggio a mano di Matteo, misurato sul suo kick: un'ottava sotto il punch, scuro, lungo, che cresce col filtro che si apre al 14%, a 1/8.
-- **INFEED Classic Up**: stessa forma, sulla nota del punch.
+- **INFEED Classic** (suono di partenza): il palleggio a mano di Matteo, misurato sul suo kick: sulla nota del punch, scuro, lungo, che cresce col filtro che si apre al 14%, a 1/8.
+- **INFEED Classic Up**: più chiaro e più lungo.
+- **Double Tap**: due palleggi a 1/16, il secondo più piano.
+- **Rubber Ball**: 4 rimbalzi che accelerano, ognuno un po' più acuto e più piano.
+- **Metal Heart**: Driven Metal Lock sulla tonalità, passa-banda risonante: sporco ma intonato.
+- **Formant Ghost**: filtro formante che segue il colpo, una vocale fantasma.
+- **Triplet Drop**: un'ottava sotto, in terzina di 1/8.
+- **Hat Ghost** (hi-hat): nota fantasma a 1/32 dietro ogni hat, passa-alto arioso.
+- **Hat Roll** (hi-hat): rullata trap, 4 rimbalzi a 1/32 che salgono di un semitono.
+- **Hat Shuffle** (hi-hat): eco a 1/16 in swing, passa-banda metallico, un po' umano.
+
+Ogni preset parte dai valori di default e cambia solo quello che lo distingue.
 
 ## Controlli
 

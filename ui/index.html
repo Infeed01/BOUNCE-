@@ -129,6 +129,19 @@ function refresh(id){for(const u of ups)u(id)}
 const LABEL={delayMs:"Delay ms",offset:"Offset",length:"Length",tail:"Tail",lowCut:"Low cut",cutoff:"Cutoff",envAmount:"Env amount",envTime:"Env time",
  resonance:"Resonance",drive:"Drive",character:"Character",bounces:"Bounces",decay:"Decay",ball:"Ball curve",pitch:"Pitch",pitchStep:"Pitch step",
  swing:"Swing",humanize:"Humanize",variation:"Variation",sensitivity:"Sensitivity",level:"Level",macro:"BOUNCE",preset:"Preset",display:"Screen",steps:"Steps"};
+const PRESET_INFO={
+ "INFEED Classic":"Matteo's hand-made bounce: dark, swelling, on the punch's own note, at 1/8.",
+ "INFEED Classic Up":"Brighter and longer than the Classic, no Tail Shape.",
+ "Double Tap":"Two quick bounces at 1/16, the second one quieter: a ta-ta after the kick.",
+ "Rubber Ball":"A real ball: 4 bounces that speed up, each a bit higher and quieter.",
+ "Metal Heart":"Driven Metal Lock tuned to the Key, resonant Band Pass: dirty but in tune.",
+ "Formant Ghost":"Formant filter following the hit: a ghost vowel after the kick.",
+ "Triplet Drop":"One octave down on the 1/8 triplet: rolls against the straight kick.",
+ "Hat Ghost":"For hi-hats: a ghost note 1/32 behind each hat, airy High Pass.",
+ "Hat Roll":"For hi-hats: a trap roll, 4 bounces at 1/32 rising a semitone each.",
+ "Hat Shuffle":"For hi-hats: a swung 1/16 echo through a metallic Band Pass, slightly human."};
+const PRESET_HELP="Factory presets: 7 for kicks, 3 for hi-hats (the HAT ones: put BOUNCE on the hat track). Click the name for the list. ";
+function presetHelp(){HELP.preset=PRESET_HELP+"Now: "+(PRESET_INFO[PRESETS[program]]||"")}
 const HELP={
  sync:"On: the bounce follows the project tempo (Delay). Off: you set the distance in milliseconds (Delay ms).",
  delaySync:"Where the first bounce lands after the start of the kick, as a note value of the project tempo. 1/8 = the classic INFEED bounce. T = triplet, D = dotted.",
@@ -163,7 +176,7 @@ const HELP={
  macro:"One knob for the whole bounce. 50% = your settings as they are. Up = more bounces, louder, brighter. Down = fewer, quieter, darker. Good for live.",
  steps:"The 16 steps are the 16th notes of the bar. Lit = kicks on that 16th get a bounce. Click to turn a step on/off, drag up/down to set its chance (50% = sometimes). Framed = step playing now. With the transport stopped every kick gets a bounce.",
  display:"Last kick (grey) with its bounce (red) on the grid of your project. Drag to move the bounce: it snaps to the grid (in Sync it picks the nearest note value). Cmd = free, double-click = Offset 0. Numbered lines = the other bounces.",
- preset:"Factory presets. INFEED Classic = Matteo's hand-made bounce (an octave below the punch, dark, swelling). INFEED Classic Up = the same on the punch's own note. Click the name for the list."};
+ preset:""};
 
 // ================= knob (stesso sprite Blender di FORGE KICK) =================
 const BI=new Set(["offset","pitch","pitchStep"]);
@@ -283,10 +296,10 @@ function build(init){
  const so=document.getElementById("solo");so.onclick=()=>setBool("solo",!ON("solo"));
  ups.push(ch=>{if(ch==="solo"||ch==="*")so.classList.toggle("on",ON("solo"))});so.classList.toggle("on",ON("solo"));
  const pn=document.getElementById("pName"),pl=document.getElementById("presetLcd");
- const pick=i=>{program=(i+PRESETS.length)%PRESETS.length;send({t:"preset",i:program});pn.textContent=(PRESETS[program]||"").toUpperCase()};
+ const pick=i=>{program=(i+PRESETS.length)%PRESETS.length;send({t:"preset",i:program});pn.textContent=(PRESETS[program]||"").toUpperCase();presetHelp();if(tipEl===pl)showTip(pl)};
  document.getElementById("pPrev").onclick=()=>pick(program-1);document.getElementById("pNext").onclick=()=>pick(program+1);
  pn.onclick=()=>openDD(pl,PRESETS.map(s=>s.toUpperCase()),program,pick);
- pn.textContent=(PRESETS[program]||"").toUpperCase();
+ pn.textContent=(PRESETS[program]||"").toUpperCase();presetHelp();
  document.getElementById("loading").style.display="none";
  refresh("*");drawScreen()}
 
@@ -296,7 +309,7 @@ function onTick(t){
  if(t.p)for(const id in t.p){const p=PR[id];if(!p)continue;const[n,v,text]=t.p[id];if(dragId===id&&p.type==="float")continue;p.n=n;p.v=v;p.text=text;refresh(id)}
  if(t.bpm&&(t.bpm!==bpm||!bpmShown)){bpm=t.bpm;bpmShown=true;document.getElementById("bpm").textContent=bpm.toFixed(1)}
  if(t.step!==undefined&&t.step!==curStep){const old=curStep;curStep=t.step;if(window.drawPad){if(old>=0)drawPad(old);if(curStep>=0)drawPad(curStep)}}
- if(t.program!==undefined&&t.program!==program){program=t.program;document.getElementById("pName").textContent=(PRESETS[program]||"").toUpperCase()}
+ if(t.program!==undefined&&t.program!==program){program=t.program;document.getElementById("pName").textContent=(PRESETS[program]||"").toUpperCase();presetHelp()}
  if(t.hits!==undefined){if(hits>=0&&t.hits>hits){hitE=1;led(true);beatAt=performance.now()}hits=t.hits}
  if(t.snap){snap=t.snap;burstAt=1}
  drawScreen()}

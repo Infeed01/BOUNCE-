@@ -69,7 +69,7 @@ AudioProcessorValueTreeState::ParameterLayout BounceProcessor::createLayout()
     p.push_back (std::make_unique<AudioParameterInt> (ParameterID { "bounces", 1 }, "Bounces", 1, 4, 1));
     p.push_back (std::make_unique<F> (ParameterID { "decay", 1 }, "Decay", NormalisableRange<float> (-24.0f, 0.0f, 0.1f), -6.0f, db));
     p.push_back (std::make_unique<F> (ParameterID { "ball", 1 }, "Ball Curve", NormalisableRange<float> (0.0f, 100.0f, 0.1f), 0.0f, pct));
-    p.push_back (std::make_unique<F> (ParameterID { "pitch", 1 }, "Pitch", NormalisableRange<float> (-12.0f, 12.0f, 1.0f), -12.0f, st));
+    p.push_back (std::make_unique<F> (ParameterID { "pitch", 1 }, "Pitch", NormalisableRange<float> (-12.0f, 12.0f, 1.0f), 0.0f, st));
     p.push_back (std::make_unique<F> (ParameterID { "pitchStep", 1 }, "Pitch Step", NormalisableRange<float> (-12.0f, 12.0f, 1.0f), 0.0f, st));
     p.push_back (std::make_unique<F> (ParameterID { "swing", 1 }, "Swing", NormalisableRange<float> (0.0f, 100.0f, 0.1f), 0.0f, pct));
     p.push_back (std::make_unique<F> (ParameterID { "humanize", 1 }, "Humanize", NormalisableRange<float> (0.0f, 10.0f, 0.1f), 0.0f, ms));
@@ -215,18 +215,48 @@ AudioProcessorEditor* BounceProcessor::createEditor()
 }
 
 // ---------------------------------------------------------------- preset di fabbrica
-// Tarati sul palleggio a mano di Matteo (analisi del 5/12): B = INFEED Classic, A = INFEED Classic Up. Delay 1/8 (indicazione di Matteo).
+// Ogni preset parte dai default (applyPreset rimette tutto a posto) e scrive solo quello che lo distingue.
+// I due INFEED Classic sono tarati sul palleggio a mano di Matteo (analisi del 5/12), sulla nota del punch (6/12), Delay 1/8.
+// Indici di delaySync: 0 1/64, 1 1/32T, 2 1/32, 3 1/16T, 4 1/32D, 5 1/16, 6 1/8T, 7 1/16D, 8 1/8.
 const std::vector<BounceProcessor::Preset>& BounceProcessor::factoryPresets()
 {
     static const std::vector<Preset> presets {
-        { "INFEED Classic", { { "sync", 1 }, { "delaySync", 8 }, { "offset", 0 }, { "length", 60 }, { "source", 0 }, { "lowCut", 120 },
-                              { "filterType", 0 }, { "slope", 1 }, { "envMode", 1 }, { "cutoff", 70 }, { "envAmount", 14 }, { "envTime", 25 },
-                              { "resonance", 20 }, { "level", 8 }, { "tail", 25 }, { "pitch", -12 }, { "pitchStep", 0 }, { "bounces", 1 },
-                              { "variation", 30 }, { "macro", 50 }, { "solo", 0 } } },
-        { "INFEED Classic Up", { { "sync", 1 }, { "delaySync", 8 }, { "offset", 0 }, { "length", 80 }, { "source", 0 }, { "lowCut", 120 },
-                                 { "filterType", 0 }, { "slope", 1 }, { "envMode", 1 }, { "cutoff", 100 }, { "envAmount", 18 }, { "envTime", 15 },
-                                 { "resonance", 20 }, { "level", 6 }, { "tail", 0 }, { "pitch", 0 }, { "pitchStep", 0 }, { "bounces", 1 },
-                                 { "variation", 30 }, { "macro", 50 }, { "solo", 0 } } } };
+        // --- kick
+        { "INFEED Classic",     { { "delaySync", 8 }, { "length", 60 }, { "cutoff", 70 }, { "envAmount", 14 }, { "envTime", 25 },
+                                  { "resonance", 20 }, { "level", 8 }, { "tail", 25 }, { "pitch", 0 } } },
+        { "INFEED Classic Up",  { { "delaySync", 8 }, { "length", 80 }, { "cutoff", 100 }, { "envAmount", 18 }, { "envTime", 15 },
+                                  { "resonance", 20 }, { "level", 6 }, { "tail", 0 }, { "pitch", 0 } } },
+        // due palleggi stretti a 1/16, il secondo più piano: il "ta-ta" dopo il kick
+        { "Double Tap",         { { "delaySync", 5 }, { "bounces", 2 }, { "decay", -7 }, { "length", 45 }, { "cutoff", 110 },
+                                  { "envAmount", 20 }, { "envTime", 18 }, { "level", 6 }, { "tail", 35 } } },
+        // pallina vera: 4 rimbalzi che accelerano, ognuno un po' più acuto e più piano
+        { "Rubber Ball",        { { "delaySync", 5 }, { "bounces", 4 }, { "ball", 65 }, { "decay", -5 }, { "pitchStep", 2 },
+                                  { "length", 40 }, { "cutoff", 140 }, { "envAmount", 24 }, { "envTime", 14 }, { "resonance", 30 },
+                                  { "level", 4 }, { "tail", 45 }, { "variation", 40 } } },
+        // palleggio sporco e metallico ma intonato (Metal Lock sulla tonalità), passa-banda risonante
+        { "Metal Heart",        { { "source", 1 }, { "driveType", 11 }, { "key", 5 }, { "character", 45 }, { "drive", 18 },
+                                  { "lowCut", 150 }, { "filterType", 1 }, { "slope", 0 }, { "cutoff", 380 }, { "envAmount", 26 },
+                                  { "envTime", 30 }, { "resonance", 38 }, { "length", 70 }, { "level", -3 }, { "tail", 30 } } },
+        // il filtro "parla": formante che segue il colpo, una vocale fantasma dopo il kick
+        { "Formant Ghost",      { { "filterType", 3 }, { "envMode", 0 }, { "cutoff", 650 }, { "envAmount", 30 }, { "envTime", 40 },
+                                  { "resonance", 45 }, { "length", 75 }, { "level", 2 }, { "tail", 20 } } },
+        // un'ottava sotto, in terzina: rotola contro la cassa dritta (il sub resta pulito grazie al Low Cut)
+        { "Triplet Drop",       { { "delaySync", 6 }, { "pitch", -12 }, { "length", 70 }, { "cutoff", 90 }, { "envAmount", 16 },
+                                  { "envTime", 30 }, { "level", 8 }, { "tail", 20 }, { "variation", 35 } } },
+        // --- hi-hat: Low Cut alto, sensibilità più alta (gli hat sono deboli), code corte, filtri in alto
+        // la nota fantasma a 1/32 dietro ogni hat, ariosa
+        { "Hat Ghost",          { { "delaySync", 2 }, { "length", 18 }, { "lowCut", 500 }, { "filterType", 2 }, { "slope", 0 },
+                                  { "cutoff", 6500 }, { "envAmount", 10 }, { "envTime", 8 }, { "resonance", 15 }, { "level", -6 },
+                                  { "tail", 55 }, { "sensitivity", 70 }, { "variation", 45 } } },
+        // rullata trap: 4 rimbalzi a 1/32 che accelerano e salgono di un semitono
+        { "Hat Roll",           { { "delaySync", 2 }, { "bounces", 4 }, { "ball", 55 }, { "decay", -4 }, { "pitchStep", 1 },
+                                  { "length", 14 }, { "lowCut", 500 }, { "filterType", 2 }, { "slope", 0 }, { "cutoff", 5000 },
+                                  { "envAmount", 8 }, { "envTime", 6 }, { "resonance", 20 }, { "level", -4 }, { "tail", 60 },
+                                  { "sensitivity", 70 }, { "variation", 50 } } },
+        // shuffle: sedicesimo in swing, passa-banda metallico, un po' umano
+        { "Hat Shuffle",        { { "delaySync", 5 }, { "swing", 55 }, { "humanize", 2 }, { "length", 22 }, { "lowCut", 500 },
+                                  { "filterType", 1 }, { "slope", 0 }, { "cutoff", 8000 }, { "envAmount", 6 }, { "envTime", 10 },
+                                  { "resonance", 45 }, { "level", -7 }, { "tail", 50 }, { "sensitivity", 70 }, { "variation", 55 } } } };
     return presets;
 }
 
@@ -235,13 +265,18 @@ void BounceProcessor::applyPreset (int index)
     const auto& all = factoryPresets();
     if (index < 0 || index >= (int) all.size()) return;
     presetIndex.store (index);
-    for (const auto& [id, value] : all[(size_t) index].values)
-        if (auto* par = apvts.getParameter (id))
-        {
-            par->beginChangeGesture();
-            par->setValueNotifyingHost (par->convertTo0to1 (value));
-            par->endChangeGesture();
-        }
+    const auto& values = all[(size_t) index].values;
+    for (auto* base : getParameters())
+    {
+        auto* par = dynamic_cast<RangedAudioParameter*> (base);
+        if (par == nullptr) continue;
+        float target = par->getDefaultValue();                       // tutto torna al default...
+        for (const auto& [id, value] : values)                       // ...tranne quello che il preset cambia
+            if (id == par->getParameterID()) target = par->convertTo0to1 (value);
+        par->beginChangeGesture();
+        par->setValueNotifyingHost (target);
+        par->endChangeGesture();
+    }
 }
 
 AudioProcessor* JUCE_CALLTYPE createPluginFilter() { return new BounceProcessor(); }

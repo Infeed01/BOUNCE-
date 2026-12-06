@@ -1,8 +1,11 @@
 cmake_minimum_required(VERSION 3.22)
-project(BOUNCE VERSION 0.9.1)
+project(BOUNCE VERSION 0.10.0)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
+
+# Windows: runtime C++ statico, così il plugin non richiede il Visual C++ Redistributable
+set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
 
 if(DEFINED JUCE_SOURCE_DIR_LOCAL)
     add_subdirectory(${JUCE_SOURCE_DIR_LOCAL} JUCE)
@@ -13,6 +16,12 @@ else()
         GIT_TAG 8.0.10
         GIT_SHALLOW TRUE)
     FetchContent_MakeAvailable(JUCE)
+endif()
+
+# Windows: interfaccia con WebView2 (Edge) collegato staticamente, nessuna DLL da installare
+set(BOUNCE_WEBVIEW2 FALSE)
+if(WIN32)
+    set(BOUNCE_WEBVIEW2 TRUE)
 endif()
 
 set(BOUNCE_FORMATS VST3)
@@ -33,7 +42,8 @@ juce_add_plugin(Bounce
     IS_MIDI_EFFECT FALSE
     COPY_PLUGIN_AFTER_BUILD FALSE
     AU_MAIN_TYPE kAudioUnitType_Effect
-    VST3_CATEGORIES Fx)
+    VST3_CATEGORIES Fx
+    NEEDS_WEBVIEW2 ${BOUNCE_WEBVIEW2})
 
 target_sources(Bounce PRIVATE Source/PluginProcessor.cpp Source/PluginEditor.cpp Source/WebEditor.cpp)
 
@@ -45,7 +55,12 @@ juce_add_binary_data(BounceUI SOURCES
 target_compile_definitions(Bounce PUBLIC
     JUCE_WEB_BROWSER=1
     JUCE_USE_CURL=0
-    JUCE_VST3_CAN_REPLACE_VST2=0)
+    JUCE_VST3_CAN_REPLACE_VST2=0
+    $<$<BOOL:${WIN32}>:JUCE_USE_WIN_WEBVIEW2_WITH_STATIC_LINKING=1>)
+
+if(MSVC)
+    target_compile_options(Bounce PRIVATE /bigobj /utf-8)
+endif()
 
 target_link_libraries(Bounce
     PRIVATE
@@ -62,6 +77,6 @@ option(BOUNCE_TESTS "Build offline plugin test" OFF)
 if(BOUNCE_TESTS)
     juce_add_console_app(BouncePluginTest PRODUCT_NAME "BouncePluginTest")
     target_sources(BouncePluginTest PRIVATE tests/plugin_test.cpp Source/PluginProcessor.cpp Source/PluginEditor.cpp)
-    target_compile_definitions(BouncePluginTest PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JucePlugin_Name="BOUNCE" JucePlugin_VersionString="0.9.1" BOUNCE_NO_WEBVIEW=1)
+    target_compile_definitions(BouncePluginTest PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JucePlugin_Name="BOUNCE" JucePlugin_VersionString="0.10.0" BOUNCE_NO_WEBVIEW=1)
     target_link_libraries(BouncePluginTest PRIVATE juce::juce_audio_processors)
 endif()
