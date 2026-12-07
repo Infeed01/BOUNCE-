@@ -6,7 +6,7 @@ Il plugin del palleggio di INFEED: per ogni kick crea una copia del punch senza 
 
 ## Pagina FX
 
-Effetti solo sul palleggio (il kick resta intatto, latenza zero), tutti a tempo coi BPM: Reverse Swell, Echo, Gated Space. Mix 0 = spento.
+Effetti solo sul palleggio (il kick resta intatto, latenza zero), tutti a tempo coi BPM: Pitch Dive (il palleggio frena come un vinile; viene per primo), Reverse Swell, Echo, Gated Space. Mix 0 = spento.
 
 ## Display
 
@@ -20,6 +20,8 @@ Mostra l'ultimo kick (grigio) con il suo palleggio (arancio), fermi, sulla grigl
 
 ## Preset
 
+Tre gruppi: KICK, CREATIVE e USER. SAVE salva il suono attuale nella cartella Musica/INFEED/BOUNCE/Presets (un file .bouncepreset per preset); salvando col nome di un preset di fabbrica lo si sostituisce con la propria versione (segnata con *). DEL cancella i propri preset o riporta quello di fabbrica all'originale.
+
 - **INFEED Classic** (suono di partenza): il palleggio a mano di Matteo, misurato sul suo kick: sulla nota del punch, scuro, lungo, che cresce col filtro che si apre al 14%, a 1/8.
 - **INFEED Classic Up**: più chiaro e più lungo.
 - **Double Tap**: due palleggi a 1/16, il secondo più piano.
@@ -30,6 +32,7 @@ Mostra l'ultimo kick (grigio) con il suo palleggio (arancio), fermi, sulla grigl
 - **Reverse Rush**: il Classic con un riverbero al contrario che risucchia verso il kick dopo (pagina FX).
 - **Dub Drop**: eco dub a 1/8 puntato, ogni ripetizione più scura e un'ottava sotto (pagina FX).
 - **Gated Room**: palleggio passa-banda in una stanza che si chiude secca prima del kick (pagina FX).
+- **Vinyl Brake**: ogni palleggio frena come un vinile, un'ottava giù in 200 ms (pagina FX).
 - **Hat Ghost** (hi-hat): nota fantasma a 1/32 dietro ogni hat, passa-alto arioso.
 - **Hat Roll** (hi-hat): rullata trap, 4 rimbalzi a 1/32 che salgono di un semitono.
 - **Hat Shuffle** (hi-hat): eco a 1/16 in swing, passa-banda metallico, un po' umano.
@@ -76,6 +79,7 @@ Ogni preset parte dai valori di default e cambia solo quello che lo distingue.
 | Fill / Fill Type | Ogni 2, 4 o 8 battute l'ultimo quarto suona il Fill Type su tutti i passi |
 | Reverse (Mix, Size) | Pagina FX. Riverbero del palleggio al contrario, che finisce esattamente su un kick |
 | Echo (Mix, Time, Feedback, Tone, Pitch) | Pagina FX. Ping-pong a tempo; ogni ripetizione passa da Tone (passa basso, sotto 150 Hz sempre tagliato) e Pitch |
+| Dive (Mix, Depth, Time) | Pagina FX. Il palleggio frena come un vinile: parte intonato e scende di Depth semitoni in Time |
 | Space (Mix, Size, Gate) | Pagina FX. Riverbero che si apre col palleggio e si chiude prima del kick dopo; Gate = quanto resta aperto |
 
 ## Test

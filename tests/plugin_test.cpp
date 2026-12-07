@@ -134,7 +134,7 @@ int main()
         check (p.apvts.getParameter ("level")->getCurrentValueAsText() == "8.0 dB" && (int) p.apvts.getRawParameterValue ("pitch")->load() == 0
                && BounceProcessor::syncNames()[(int) p.apvts.getRawParameterValue ("delaySync")->load()] == "1/8", "default = INFEED Classic (+8 dB, nota originale, 1/8)");
         p.applyPreset (1);
-        check (BounceProcessor::presetName (1) == "INFEED Classic Up" && (int) p.apvts.getRawParameterValue ("pitch")->load() == 0
+        check (p.presetName (1) == "INFEED Classic Up" && (int) p.apvts.getRawParameterValue ("pitch")->load() == 0
                && BounceProcessor::syncNames()[(int) p.apvts.getRawParameterValue ("delaySync")->load()] == "1/8", "preset INFEED Classic Up (1/8)");
         p.applyPreset (0);
         check ((int) p.apvts.getRawParameterValue ("pitch")->load() == 0 && std::abs (p.apvts.getRawParameterValue ("cutoff")->load() - 70.0f) < 0.5f, "preset INFEED Classic");
@@ -183,7 +183,7 @@ int main()
         const auto tick = br.makeTick();
         outFile ("init.json").replaceWithText (juce::JSON::toString (init, true));
         outFile ("tick.json").replaceWithText (juce::JSON::toString (tick, true));
-        check (init["params"].size() > 40 && init["presets"].size() == BounceProcessor::numPresets() && tick.hasProperty ("snap") && tick["snap"]["in"].size() > 100, "ponte web: init e istantanea");
+        check (init["params"].size() > 40 && init["presets"].size() == p.numPresets() && tick.hasProperty ("snap") && tick["snap"]["in"].size() > 100, "ponte web: init e istantanea");
         juce::DynamicObject::Ptr m = new juce::DynamicObject(); m->setProperty ("t", "set"); m->setProperty ("id", "length"); m->setProperty ("n", 0.0);
         br.handle (juce::var (m.get()));
         juce::DynamicObject::Ptr pr = new juce::DynamicObject(); pr->setProperty ("t", "preset"); pr->setProperty ("i", 1);
@@ -216,9 +216,10 @@ int main()
     }
     {
         // tutti i preset: suonano, niente NaN, niente picchi assurdi; quelli HAT rispondono a ogni hi-hat
-        for (int i = 0; i < BounceProcessor::numPresets(); ++i)
+        BounceProcessor pp;
+        for (int i = 0; i < pp.numPresets(); ++i)
         {
-            const auto name = BounceProcessor::presetName (i);
+            const auto name = pp.presetName (i);
             const bool hats = name.startsWith ("Hat");
             const auto r = renderPreset (i, hats);
             const int minBursts = (int) (r.inHits * (hats ? 0.85 : 0.9));
@@ -226,9 +227,55 @@ int main()
             check (r.finite && r.peak > 0.02f && r.peak < 4.0f && r.bursts >= minBursts, ("preset " + name).toRawUTF8());
         }
         // un preset dopo l'altro: i parametri non toccati dal preset tornano al default
-        BounceProcessor q; q.applyPreset (BounceProcessor::numPresets() - 1); q.applyPreset (0);
+        BounceProcessor q; q.applyPreset (q.numPresets() - 1); q.applyPreset (0);
         check (q.apvts.getRawParameterValue ("swing")->load() == 0.0f && q.apvts.getRawParameterValue ("lowCut")->load() == 120.0f
                && q.apvts.getRawParameterValue ("sensitivity")->load() == 50.0f, "preset: reset ai default prima di applicare");
+    }
+    {
+        // banca preset: salva, sovrascrivi un preset di fabbrica, ripristina, cancella (cartella temporanea)
+        auto dir = juce::File::getSpecialLocation (juce::File::tempDirectory).getChildFile ("bounce-preset-test");
+        dir.deleteRecursively();
+        BounceProcessor p; p.setPresetFolder (dir);
+        const int nFactory = p.numPresets();
+        int kick = 0; for (int i = 0; i < nFactory; ++i) kick += p.presetAt (i).category == "Kick";
+        check (p.presetAt (0).name == "INFEED Classic" && p.presetAt (0).category == "Kick" && p.presetAt (nFactory - 1).category == "Creative" && kick >= 7,
+               "preset: prima i Kick, poi i Creative");
+        setP (p, "length", 123); setP (p, "echoMix", 33);
+        check (p.savePreset ("My Bounce", "Creative") && p.numPresets() == nFactory + 1, "salva un preset dell'utente");
+        const int mine = p.getPresetIndex();
+        check (p.presetAt (mine).name == "My Bounce" && p.presetAt (mine).kind == BounceProcessor::user && p.presetAt (mine).category == "Creative",
+               "il preset salvato è quello attivo, nella categoria scelta");
+        p.applyPreset (0);
+        check (std::abs (p.apvts.getRawParameterValue ("length")->load() - 60) < 0.5f, "si torna a un altro preset");
+        p.applyPreset (mine);
+        check (std::abs (p.apvts.getRawParameterValue ("length")->load() - 123) < 0.5f && std::abs (p.apvts.getRawParameterValue ("echoMix")->load() - 33) < 0.5f,
+               "il preset salvato si ricarica uguale");
+        BounceProcessor p2; p2.setPresetFolder (dir);
+        check (p2.numPresets() == nFactory + 1, "il preset salvato c'è anche in un'altra istanza");
+        // sovrascrivere un preset di fabbrica (Matteo lo ritocca)
+        p.applyPreset (0); setP (p, "cutoff", 222);
+        check (p.savePreset ("infeed classic", "Creative") && p.numPresets() == nFactory + 1, "sovrascrive INFEED Classic senza aggiungerne uno");
+        check (p.presetAt (0).name == "INFEED Classic" && p.presetAt (0).kind == BounceProcessor::factoryEdited && p.presetAt (0).category == "Kick",
+               "INFEED Classic modificato: stesso posto, stessa categoria");
+        p.applyPreset (1); p.applyPreset (0);
+        check (std::abs (p.apvts.getRawParameterValue ("cutoff")->load() - 222) < 2.0f, "la versione modificata si carica");
+        check (p.deletePreset (0) && p.presetAt (0).kind == BounceProcessor::factory
+               && std::abs (p.apvts.getRawParameterValue ("cutoff")->load() - 70) < 0.5f, "Reset: torna l'originale di fabbrica");
+        check (! p.deletePreset (1), "un preset di fabbrica non si cancella");
+        const int u = p.numPresets() - 1;
+        check (p.deletePreset (u) && p.numPresets() == nFactory, "cancella il preset dell'utente");
+        // il progetto ricorda il preset per nome
+        p.savePreset ("Zed", "Kick");
+        juce::MemoryBlock mb; p.getStateInformation (mb);
+        BounceProcessor p3; p3.setPresetFolder (dir); p3.setStateInformation (mb.getData(), (int) mb.getSize());
+        check (p3.presetName (p3.getPresetIndex()) == "Zed", "il progetto ricorda il preset per nome");
+        // ponte web
+        UiBridge br (p3);
+        juce::DynamicObject::Ptr sm = new juce::DynamicObject(); sm->setProperty ("t", "savePreset"); sm->setProperty ("name", "From Page"); sm->setProperty ("cat", "Kick");
+        br.handle (juce::var (sm.get()));
+        const auto tk = br.makeTick();
+        check (tk.hasProperty ("bank") && tk["bank"].size() == nFactory + 2, "ponte web: salvataggio dalla pagina e lista aggiornata");
+        dir.deleteRecursively();
     }
     std::printf (fails ? "\nPROBLEMI: %d\n" : "\nTUTTO OK\n", fails);
     return fails ? 1 : 0;

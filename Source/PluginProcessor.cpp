@@ -104,6 +104,11 @@ AudioProcessorValueTreeState::ParameterLayout BounceProcessor::createLayout()
     p.push_back (std::make_unique<F> (ParameterID { "spaceMix", 1 }, "Space Mix", NormalisableRange<float> (0.0f, 100.0f, 0.1f), 0.0f, pct));
     p.push_back (std::make_unique<F> (ParameterID { "spaceSize", 1 }, "Space Size", NormalisableRange<float> (0.0f, 100.0f, 0.1f), 40.0f, pct));
     p.push_back (std::make_unique<F> (ParameterID { "spaceGate", 1 }, "Space Gate", NormalisableRange<float> (0.0f, 100.0f, 0.1f), 70.0f, pct));
+    p.push_back (std::make_unique<F> (ParameterID { "diveMix", 1 }, "Dive Mix", NormalisableRange<float> (0.0f, 100.0f, 0.1f), 0.0f, pct));
+    p.push_back (std::make_unique<F> (ParameterID { "diveDepth", 1 }, "Dive Depth", NormalisableRange<float> (1.0f, 36.0f, 1.0f), 12.0f,
+                                      A().withLabel ("st").withStringFromValueFunction ([] (float v, int) { return "-" + String ((int) std::round (v)) + " st"; })
+                                         .withValueFromStringFunction ([] (const String& t) { return std::abs (t.retainCharacters ("0123456789.").getFloatValue()); })));
+    p.push_back (std::make_unique<F> (ParameterID { "diveTime", 1 }, "Dive Time", skewed (20.0f, 800.0f, 180.0f), 180.0f, ms));
     for (int i = 1; i <= 16; ++i)
         p.push_back (std::make_unique<F> (ParameterID { "step" + String (i), 1 }, "Chance " + String (i), NormalisableRange<float> (0.0f, 100.0f, 1.0f), 100.0f, pct));
     for (int i = 1; i <= 16; ++i)
@@ -124,6 +129,8 @@ BounceProcessor::BounceProcessor()
     for (auto* prm : getParameters())
         if (auto* r = dynamic_cast<RangedAudioParameter*> (prm)) cacheNames.push_back (r->paramID.toStdString());
     for (auto& n : cacheNames) cache.emplace_back (n.c_str(), apvts.getRawParameterValue (n));
+    presetFolder = defaultPresetFolder();
+    refreshPresets();
 }
 
 bool BounceProcessor::isBusesLayoutSupported (const BusesLayout& l) const
@@ -204,6 +211,9 @@ void BounceProcessor::processBlock (AudioBuffer<float>& buffer, MidiBuffer&)
     p.fx.spaceMix     = param ("spaceMix") * 0.01f;
     p.fx.spaceSize    = param ("spaceSize") * 0.01f;
     p.fx.spaceGate    = param ("spaceGate") * 0.01f;
+    p.fx.diveMix      = param ("diveMix") * 0.01f;
+    p.fx.diveDepthSt  = param ("diveDepth");
+    p.fx.diveTimeMs   = param ("diveTime");
     for (int i = 0; i < 16; ++i) p.steps[(size_t) i] = stepParams[(size_t) i]->load() * 0.01f;
     for (int i = 0; i < 16; ++i) p.types[(size_t) i] = (int) typeParams[(size_t) i]->load();
     { static const int every[] = { 0, 2, 4, 8 }; p.fillEvery = every[juce::jlimit (0, 3, (int) param ("fill"))]; }
@@ -227,6 +237,7 @@ void BounceProcessor::getStateInformation (MemoryBlock& destData)
     auto state = apvts.copyState();
     state.setProperty ("stateVersion", kStateVersion, nullptr);
     state.setProperty ("preset", presetIndex.load(), nullptr);
+    { const ScopedLock sl (bankLock); state.setProperty ("presetName", currentPresetName, nullptr); }
     if (auto xml = state.createXml()) copyXmlToBinary (*xml, destData);
 }
 
@@ -250,7 +261,13 @@ void BounceProcessor::setStateInformation (const void* data, int sizeInBytes)
                 tree.appendChild (pv, nullptr);
             }
         }
-    presetIndex.store (jlimit (0, numPresets() - 1, (int) tree.getProperty ("preset", 0)));
+    {   // il preset si ritrova per nome (la lista cambia quando l'utente salva); i progetti vecchi hanno solo il numero
+        String nm = tree.getProperty ("presetName", "").toString();
+        if (nm.isEmpty()) { static const char* old[] = { "INFEED Classic", "INFEED Classic Up", "Double Tap", "Rubber Ball", "Metal Heart", "Formant Ghost", "Triplet Drop", "Reverse Rush", "Dub Drop", "Gated Room", "Hat Ghost", "Hat Roll", "Hat Shuffle" }; nm = old[jlimit (0, 12, (int) tree.getProperty ("preset", 0))]; }
+        { const ScopedLock sl (bankLock); currentPresetName = nm; }
+        const int i = findPreset (nm);
+        presetIndex.store (i >= 0 ? i : 0);
+    }
     apvts.replaceState (tree);
 }
 
@@ -304,6 +321,9 @@ const std::vector<BounceProcessor::Preset>& BounceProcessor::factoryPresets()
         { "Gated Room",         { { "delaySync", 8 }, { "length", 50 }, { "filterType", 1 }, { "slope", 0 }, { "cutoff", 300 },
                                   { "envAmount", 22 }, { "envTime", 30 }, { "resonance", 30 }, { "level", 4 }, { "tail", 30 },
                                   { "spaceMix", 60 }, { "spaceSize", 55 }, { "spaceGate", 85 } } },
+        // il palleggio frena come un vinile: un'ottava giù in 200 ms
+        { "Vinyl Brake",        { { "delaySync", 8 }, { "length", 120 }, { "cutoff", 140 }, { "envAmount", 18 }, { "envTime", 30 },
+                                  { "level", 6 }, { "tail", 10 }, { "diveMix", 100 }, { "diveDepth", 12 }, { "diveTime", 200 } } },
         // --- hi-hat: Low Cut alto, sensibilità più alta (gli hat sono deboli), code corte, filtri in alto
         // la nota fantasma a 1/32 dietro ogni hat, ariosa
         { "Hat Ghost",          { { "delaySync", 2 }, { "length", 18 }, { "lowCut", 500 }, { "filterType", 2 }, { "slope", 0 },
@@ -321,23 +341,138 @@ const std::vector<BounceProcessor::Preset>& BounceProcessor::factoryPresets()
     return presets;
 }
 
+juce::String BounceProcessor::factoryCategory (const juce::String& name)
+{
+    static const StringArray creative { "Reverse Rush", "Dub Drop", "Gated Room", "Vinyl Brake", "Hat Ghost", "Hat Roll", "Hat Shuffle" };
+    return creative.contains (name) ? "Creative" : "Kick";
+}
+
+juce::File BounceProcessor::defaultPresetFolder()
+{
+    // Mac: Musica/INFEED/BOUNCE/Presets, Windows: Musica\INFEED\BOUNCE\Presets
+    return File::getSpecialLocation (File::userMusicDirectory).getChildFile ("INFEED").getChildFile ("BOUNCE").getChildFile ("Presets");
+}
+
+static String presetFileName (const String& name)
+{
+    auto n = name.trim().retainCharacters ("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789 -_.()");
+    return (n.isEmpty() ? String ("Preset") : n.substring (0, 60)) + ".bouncepreset";
+}
+
+void BounceProcessor::refreshPresets()
+{
+    // file nella cartella: <BOUNCEPRESET name category factory> con un PARAM per ogni parametro
+    std::vector<PresetEntry> files;
+    if (presetFolder.isDirectory())
+        for (const auto& f : presetFolder.findChildFiles (File::findFiles, false, "*.bouncepreset"))
+            if (auto xml = parseXML (f); xml != nullptr && xml->hasTagName ("BOUNCEPRESET"))
+            {
+                PresetEntry e;
+                e.name = xml->getStringAttribute ("name").trim();
+                if (e.name.isEmpty()) continue;
+                e.category = xml->getStringAttribute ("category") == "Creative" ? "Creative" : "Kick";
+                e.kind = xml->getBoolAttribute ("factory") ? factoryEdited : user;
+                e.file = f; e.full = true;
+                for (auto* pe : xml->getChildWithTagNameIterator ("PARAM"))
+                    e.values.emplace_back (pe->getStringAttribute ("id"), (float) pe->getDoubleAttribute ("value"));
+                files.push_back (std::move (e));
+            }
+    std::vector<PresetEntry> out;
+    for (const char* cat : { "Kick", "Creative" })
+        for (const auto& fp : factoryPresets())
+        {
+            if (factoryCategory (fp.name) != cat) continue;
+            PresetEntry e { fp.name, cat, factory, {}, fp.values, false };
+            for (const auto& f : files)
+                if (f.kind == factoryEdited && f.name.equalsIgnoreCase (fp.name)) { e.kind = factoryEdited; e.file = f.file; e.values = f.values; e.full = true; }
+            out.push_back (std::move (e));
+        }
+    std::vector<PresetEntry> users;
+    for (auto& f : files)
+    {
+        bool isFactoryName = false;
+        for (const auto& fp : factoryPresets()) if (fp.name.equalsIgnoreCase (f.name)) isFactoryName = true;
+        if (isFactoryName) continue;   // versione modificata di un preset di fabbrica: già al suo posto sopra
+        f.kind = user; users.push_back (f);
+    }
+    std::sort (users.begin(), users.end(), [] (const PresetEntry& a, const PresetEntry& b)
+               { return a.category != b.category ? a.category == "Kick" : a.name.compareIgnoreCase (b.name) < 0; });
+    for (auto& u : users) out.push_back (std::move (u));
+    {
+        const ScopedLock sl (bankLock);
+        bank = std::move (out);
+    }
+    const int i = findPreset (currentPresetName);
+    presetIndex.store (i >= 0 ? i : 0);
+    ++bankVersion;
+}
+
+int BounceProcessor::findPreset (const juce::String& name) const
+{
+    const ScopedLock sl (bankLock);
+    for (size_t i = 0; i < bank.size(); ++i) if (bank[i].name.equalsIgnoreCase (name)) return (int) i;
+    return -1;
+}
+
 void BounceProcessor::applyPreset (int index)
 {
-    const auto& all = factoryPresets();
-    if (index < 0 || index >= (int) all.size()) return;
+    const auto e = presetAt (index);
+    if (e.name.isEmpty()) return;
     presetIndex.store (index);
-    const auto& values = all[(size_t) index].values;
+    { const ScopedLock sl (bankLock); currentPresetName = e.name; }
     for (auto* base : getParameters())
     {
         auto* par = dynamic_cast<RangedAudioParameter*> (base);
         if (par == nullptr) continue;
         float target = par->getDefaultValue();                       // tutto torna al default...
-        for (const auto& [id, value] : values)                       // ...tranne quello che il preset cambia
+        for (const auto& [id, value] : e.values)                     // ...tranne quello che il preset contiene
             if (id == par->getParameterID()) target = par->convertTo0to1 (value);
         par->beginChangeGesture();
         par->setValueNotifyingHost (target);
         par->endChangeGesture();
     }
+}
+
+bool BounceProcessor::savePreset (const juce::String& rawName, const juce::String& category)
+{
+    const auto name = rawName.trim().substring (0, 60);
+    if (name.isEmpty()) return false;
+    bool isFactory = false; String factoryName;
+    for (const auto& fp : factoryPresets()) if (fp.name.equalsIgnoreCase (name)) { isFactory = true; factoryName = fp.name; }
+    const auto finalName = isFactory ? factoryName : name;
+    if (! presetFolder.createDirectory()) return false;
+    XmlElement xml ("BOUNCEPRESET");
+    xml.setAttribute ("name", finalName);
+    xml.setAttribute ("category", isFactory ? factoryCategory (factoryName) : (category == "Creative" ? "Creative" : "Kick"));
+    xml.setAttribute ("factory", isFactory ? 1 : 0);
+    xml.setAttribute ("version", JucePlugin_VersionString);
+    for (auto* base : getParameters())
+        if (auto* par = dynamic_cast<RangedAudioParameter*> (base))
+        {
+            auto* pe = xml.createNewChildElement ("PARAM");
+            pe->setAttribute ("id", par->getParameterID());
+            pe->setAttribute ("value", par->convertFrom0to1 (par->getValue()));
+        }
+    // stesso nome (anche con maiuscole diverse): si riscrive lo stesso file
+    File target = presetFolder.getChildFile (presetFileName (finalName));
+    {
+        const ScopedLock sl (bankLock);
+        for (const auto& e : bank) if (e.name.equalsIgnoreCase (finalName) && e.file.existsAsFile()) target = e.file;
+    }
+    if (! xml.writeTo (target)) return false;
+    { const ScopedLock sl (bankLock); currentPresetName = finalName; }
+    refreshPresets();
+    return true;
+}
+
+bool BounceProcessor::deletePreset (int index)
+{
+    const auto e = presetAt (index);
+    if (e.kind == factory || ! e.file.existsAsFile()) return false;
+    if (! e.file.deleteFile()) return false;
+    refreshPresets();
+    if (e.kind == factoryEdited) applyPreset (findPreset (e.name));   // torna l'originale
+    return true;
 }
 
 AudioProcessor* JUCE_CALLTYPE createPluginFilter() { return new BounceProcessor(); }

@@ -33,10 +33,22 @@ public:
     int getCurrentProgram() override { return 0; }
     void setCurrentProgram (int) override {}
     const juce::String getProgramName (int) override { return "BOUNCE"; }
+    // banca dei preset: fabbrica (Kick, Creative), fabbrica modificati da Matteo, preset dell'utente (file)
+    enum PresetKind { factory = 0, factoryEdited = 1, user = 2 };
+    struct PresetEntry { juce::String name, category; int kind = factory; juce::File file; std::vector<std::pair<juce::String, float>> values; bool full = false; };
+    static juce::String factoryCategory (const juce::String& name);
+    static juce::File defaultPresetFolder();
+    void setPresetFolder (const juce::File& f) { presetFolder = f; refreshPresets(); }   // i test usano una cartella temporanea
+    juce::File getPresetFolder() const { return presetFolder; }
+    void refreshPresets();
     void applyPreset (int index);                      // dall'interfaccia, con gesture per l'automazione
+    bool savePreset (const juce::String& name, const juce::String& category);   // stesso nome di un preset di fabbrica = lo sostituisce
+    bool deletePreset (int index);                     // preset dell'utente: cancellato; di fabbrica modificato: torna all'originale
     int getPresetIndex() const { return presetIndex.load(); }
-    static int numPresets() { return (int) factoryPresets().size(); }
-    static juce::String presetName (int i) { return juce::isPositiveAndBelow (i, numPresets()) ? factoryPresets()[(size_t) i].name : juce::String(); }
+    int numPresets() const { const juce::ScopedLock sl (bankLock); return (int) bank.size(); }
+    PresetEntry presetAt (int i) const { const juce::ScopedLock sl (bankLock); return juce::isPositiveAndBelow (i, (int) bank.size()) ? bank[(size_t) i] : PresetEntry(); }
+    juce::String presetName (int i) const { return presetAt (i).name; }
+    int presetsVersion() const { return bankVersion.load(); }
     void changeProgramName (int, const juce::String&) override {}
 
     void getStateInformation (juce::MemoryBlock& destData) override;
@@ -72,6 +84,12 @@ private:
     bounce::Engine engine;
     double lastBpm = 140.0;
     std::atomic<int> presetIndex { 0 };
+    std::vector<PresetEntry> bank;
+    juce::CriticalSection bankLock;
+    std::atomic<int> bankVersion { 0 };
+    juce::File presetFolder;
+    juce::String currentPresetName { "INFEED Classic" };
+    int findPreset (const juce::String& name) const;
     std::atomic<double> bpmForUi { 140.0 };
     std::atomic<int64_t> hitCountUi { 0 };
     std::array<std::atomic<float>*, 16> stepParams {};

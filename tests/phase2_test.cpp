@@ -190,8 +190,23 @@ int main()
         const double opened = rms (wsp, 4, 120, 200) - rms (wsp0, 4, 120, 200), closed = rms (wsp, 4, 395, 425) - rms (wsp0, 4, 395, 425);
         std::printf ("     Gated Space: aperto %.4f, sul finale %.4f\n", opened, closed);
         check (opened > 0.003 && closed < opened * 0.2, "Gated Space: si apre col palleggio, si chiude prima del kick");
+        {   // Pitch Dive: su un punch a 600 Hz il palleggio scende di un'ottava in 50 ms
+            std::vector<float> tone = in; std::fill (tone.begin(), tone.end(), 0.0f);
+            for (int b = 0; b < 16; ++b)
+                for (int i = 0; i < (int) (SR * 0.2); ++i)
+                { const double t = i / SR; tone[(size_t) (first + (int64_t) b * step + i)] = (float) (0.8 * std::sin (2 * bounce::kPi * 600 * t) * std::min (1.0, t / 0.0004)); }
+            auto zcw = [&] (const std::vector<float>& w, int b, double ms0, double ms1) { int z = 0; const int64_t a = first + (int64_t) b * step + (int64_t) (ms0 * 0.001 * SR), e = first + (int64_t) b * step + (int64_t) (ms1 * 0.001 * SR);
+                for (int64_t i = a; i < e; ++i) z += (w[(size_t) i] < 0) != (w[(size_t) i + 1] < 0); return z; };
+            bounce::Params pd = p; pd.lengthMs = 150; pd.cutoffHz = 5000; pd.envAmount = 0;
+            auto wn = run (pd, tone, first, true);
+            pd.fx.diveMix = 1; pd.fx.diveDepthSt = 12; pd.fx.diveTimeMs = 50;
+            auto wd = run (pd, tone, first, true);
+            const int z0 = zcw (wn, 4, 120, 160), z1 = zcw (wd, 4, 120, 160), zs0 = zcw (wn, 4, 47, 52), zs1 = zcw (wd, 4, 47, 52);
+            std::printf ("     Pitch Dive: dopo la frenata %d passaggi per lo zero (senza: %d); all'inizio %d (senza: %d)\n", z1, z0, zs1, zs0);
+            check (z0 > 0 && std::abs ((double) z1 / z0 - 0.5) < 0.12 && std::abs (zs1 - zs0) <= 2, "Pitch Dive: parte intonato e scende di un'ottava");
+        }
         // tutto al massimo: stabile, niente NaN, niente esplosioni
-        bounce::Params px = p; px.fx = { 1, 1, 1, 0.5f, 0.9f, 18000, -12, 1, 1, 1 };
+        bounce::Params px = p; px.fx = { 1, 1, 1, 0.5f, 0.9f, 18000, -12, 1, 1, 1, 1, 36, 20 };
         auto wx = run (px, in, first, true);
         bool fin = true; for (float v : wx) fin = fin && std::isfinite (v);
         const float pkx = peakIn (wx, 0, (int64_t) wx.size());
@@ -243,7 +258,7 @@ int main()
         for (int b = 0; b * st16 + (int) (SR * 0.06) < (int) roll.size(); ++b) for (int i = 0; i < (int) (SR * 0.06); ++i)
         { const double t = i / SR; roll[(size_t) (b * st16 + i)] += (float) (0.8 * std::sin (2 * bounce::kPi * (60 + 300 * std::exp (-t * 60)) * t) * std::exp (-t * 30)); }
         bounce::Params p; p.delayMs = 60; p.lengthMs = 250; p.bounces = 4; p.driven = true; p.driveType = 0; p.bpm = 160;
-        p.fx = { 1, 0.7f, 1, 0.5f, 0.6f, 6000, -5, 1, 0.6f, 0.7f };   // con tutti gli effetti accesi
+        p.fx = { 1, 0.7f, 1, 0.5f, 0.6f, 6000, -5, 1, 0.6f, 0.7f, 1, 12, 150 };   // con tutti gli effetti accesi
         bounce::Engine e; e.setParams (p); e.prepare (SR, 2);
         std::vector<float> L = roll, R = roll;
         const auto t0 = std::chrono::steady_clock::now();

@@ -53,9 +53,8 @@ public:
             lastSent[i] = r.getValue();
         }
         o->setProperty ("params", list);
-        juce::Array<juce::var> pre;
-        for (int i = 0; i < BounceProcessor::numPresets(); ++i) pre.add (BounceProcessor::presetName (i));
-        o->setProperty ("presets", pre);
+        o->setProperty ("presets", presetList());
+        sentBank = proc.presetsVersion();
         o->setProperty ("program", proc.getPresetIndex());
         o->setProperty ("version", JucePlugin_VersionString);
         juce::Array<juce::var> sync;
@@ -86,6 +85,7 @@ public:
         o->setProperty ("step", proc.getCurrentStep());
         o->setProperty ("hits", (int) proc.getHitCount());
         o->setProperty ("program", proc.getPresetIndex());
+        if (proc.presetsVersion() != sentBank) { sentBank = proc.presetsVersion(); o->setProperty ("bank", presetList()); }
         if (proc.getSnapshot (snap, snapSeq))
         {
             snapSeq = snap.seq;
@@ -119,6 +119,20 @@ public:
         return juce::var (s);
     }
 
+    // lista dei preset per la pagina: nome, categoria, tipo (0 fabbrica, 1 fabbrica modificato, 2 utente)
+    juce::var presetList() const
+    {
+        juce::Array<juce::var> pre;
+        for (int i = 0; i < proc.numPresets(); ++i)
+        {
+            const auto e = proc.presetAt (i);
+            auto* p = new juce::DynamicObject();
+            p->setProperty ("n", e.name); p->setProperty ("c", e.category); p->setProperty ("k", e.kind);
+            pre.add (juce::var (p));
+        }
+        return pre;
+    }
+
     void handle (const juce::var& msg)
     {
         const auto t = msg.getProperty ("t", "").toString();
@@ -142,8 +156,19 @@ public:
         else if (t == "preset")
         {
             const int i = (int) msg.getProperty ("i", 0);
-            if (juce::isPositiveAndBelow (i, BounceProcessor::numPresets())) proc.applyPreset (i);
+            if (juce::isPositiveAndBelow (i, proc.numPresets())) proc.applyPreset (i);
         }
+        else if (t == "savePreset")
+        {
+            const auto name = msg.getProperty ("name", "").toString();
+            if (name.trim().isNotEmpty()) lastSaveOk = proc.savePreset (name, msg.getProperty ("cat", "Kick").toString());
+        }
+        else if (t == "deletePreset")
+        {
+            const int i = (int) msg.getProperty ("i", -1);
+            if (juce::isPositiveAndBelow (i, proc.numPresets())) proc.deletePreset (i);
+        }
+        else if (t == "refreshPresets") proc.refreshPresets();
     }
 
 private:
@@ -155,4 +180,8 @@ private:
     juce::StringArray open;
     bounce::Snapshot snap;
     uint32_t snapSeq = 0;
+    int sentBank = -1;
+public:
+    bool lastSaveOk = true;
+private:
 };

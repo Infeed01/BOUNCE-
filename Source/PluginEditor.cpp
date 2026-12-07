@@ -326,7 +326,7 @@ String BounceEditor::helpFor (const String& id)
         { "slope",       "Steepness of the filter. 24 dB = rounder and more analog, 12 dB = more open and natural." },
         { "envMode",     "Follow: the filter opens on the hit and closes as the bounce fades, like Ableton's Auto Filter envelope. Open: the filter only opens, slowly, over Env Time." },
         { "tail",        "Shape of the bounce's volume. 0% = flat, cut like an audio clip. Higher = it fades out earlier and more naturally." },
-        { "preset",      "Factory presets: 10 for kicks (INFEED Classic, Classic Up, Double Tap, Rubber Ball, Metal Heart, Formant Ghost, Triplet Drop, Reverse Rush, Dub Drop, Gated Room) and 3 for hi-hats (Hat Ghost, Hat Roll, Hat Shuffle: put BOUNCE on the hat track)." },
+        { "preset",      "Presets in three groups. KICK: INFEED Classic, Classic Up, Double Tap, Rubber Ball, Metal Heart, Formant Ghost, Triplet Drop. CREATIVE: Reverse Rush, Dub Drop, Gated Room, Vinyl Brake, Hat Ghost, Hat Roll, Hat Shuffle (put the HAT ones on the hat track). USER: yours, saved with SAVE." },
         { "variation",   "Tiny random changes on every hit (pitch, level, tone), so the bounce never sounds copy-pasted. 0% = every bounce identical." },
         { "key",         "The note Metal (Key) and Metal Lock ring on. Set it to the key of your track so the bounce stays in tune." },
         { "drive",       "How hard the bounce is distorted (only with Source = Driven). With Metal it also makes the ring longer." },
@@ -358,6 +358,9 @@ String BounceEditor::helpFor (const String& id)
         { "spaceMix", "Gated Space amount. A reverb that opens with the bounce and slams shut before the next kick. 0 = off." },
         { "spaceSize", "Room size of the Gated Space reverb." },
         { "spaceGate", "How long the space stays open, as a share of the gap between the bounce and the next kick. 100% = it closes right before the kick." },
+        { "diveMix", "Pitch Dive amount. Every bounce slows down like a vinyl brake / tape stop, starting in tune. 100% = fully dived; 0 = off." },
+        { "diveDepth", "How far the bounce falls, in semitones. 12 = one octave down." },
+        { "diveTime", "How long the brake takes to reach the full depth. Short = a quick drop, long = a slow wind-down." },
         { "fill",        "Fill: every 2, 4 or 8 bars, the last beat of the bar plays the Fill Type on every step, ignoring the pattern and the chances. A built-in variation so the loop breathes." },
         { "fillType",    "What the fill plays: Double, Octave down, Ghost or Roll." },
         { "display",     "Last kick (grey) with its bounce (orange) on the project grid. Drag the orange line to move the bounce: it snaps to the grid. Cmd = free, double-click = Offset 0. Numbered lines = the other bounces." } };
@@ -407,7 +410,7 @@ BounceEditor::BounceEditor (BounceProcessor& p) : AudioProcessorEditor (p), proc
     presetLabel.setColour (Label::textColourId, kBounce);
     presetLabel.setFont (FontOptions (12.0f, Font::bold));
     addAndMakeVisible (presetLabel);
-    for (int i = 0; i < BounceProcessor::numPresets(); ++i) presetBox.addItem (BounceProcessor::presetName (i), i + 1);
+    for (int i = 0; i < proc.numPresets(); ++i) presetBox.addItem (proc.presetName (i), i + 1);
     presetBox.setTextWhenNothingSelected ("Choose a preset");
     presetBox.onChange = [this] { const int i = presetBox.getSelectedItemIndex(); if (i >= 0) proc.applyPreset (i); };
     addAndMakeVisible (presetBox);

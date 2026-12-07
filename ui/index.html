@@ -61,8 +61,8 @@ body{font:13px/1.3 Oswald,system-ui,sans-serif;color:var(--ink)}
 #dd div{padding:5px 14px;border-radius:4px;cursor:pointer;white-space:nowrap}
 #dd div:hover{background:#3a0d0a;color:#fff}
 #dd div.cur{color:#fff;text-shadow:0 0 8px rgba(255,60,30,.9)}
-.scr{position:absolute;left:18px;top:86px;width:1190px;height:224px;border-radius:14px;padding:8px;background:linear-gradient(145deg,#3a3d42,#17181a);box-shadow:0 8px 20px #000,inset 0 1px 0 #555}
-.scr canvas{width:1174px;height:208px;border-radius:9px;display:block;background:#080404;box-shadow:inset 0 0 30px #000;cursor:ew-resize}
+.scr{position:absolute;left:18px;top:86px;width:1190px;height:194px;border-radius:14px;padding:8px;background:linear-gradient(145deg,#3a3d42,#17181a);box-shadow:0 8px 20px #000,inset 0 1px 0 #555}
+.scr canvas{width:1174px;height:178px;border-radius:9px;display:block;background:#080404;box-shadow:inset 0 0 30px #000;cursor:ew-resize}
 .scr .tag{position:absolute;left:22px;bottom:-1px;font:11px "Share Tech Mono";color:#7a3a30}
 .pads{position:absolute;display:flex;gap:5px}
 .pad{position:relative;width:36px;height:56px;border-radius:5px;background:#120605;border:1px solid #000;box-shadow:inset 0 2px 6px #000;cursor:pointer;overflow:hidden;touch-action:none;user-select:none}
@@ -96,6 +96,21 @@ body{font:13px/1.3 Oswald,system-ui,sans-serif;color:var(--ink)}
 .flow b{font-weight:400;padding:7px 12px;border-radius:5px;background:#120605;border:1px solid #000;color:#7a3a30;box-shadow:inset 0 2px 6px #000}
 .flow b.on{color:#ffb39f;text-shadow:0 0 6px rgba(255,60,30,.8);border-color:#5a2a22}
 .flow i{font-style:normal;color:#5a2a22}
+#dd .hd{padding:7px 14px 3px;font:600 10px Oswald;letter-spacing:.16em;color:#7a3a30;cursor:default;border-top:1px solid #2a1410}
+#dd .hd:first-child{border-top:0}
+.pill.dim{opacity:.35}
+#modal{position:absolute;inset:0;z-index:40;display:none;place-items:center;background:rgba(0,0,0,.62)}
+#modal.on{display:grid}
+#modal .box{width:440px;padding:20px 22px 18px;border-radius:12px;background:linear-gradient(160deg,#2b2e32,#1d1f22 60%,#191a1c);box-shadow:0 12px 40px #000,inset 0 1px 0 #44474d}
+#modal h4{margin:0 0 6px;font:800 24px "Big Shoulders Stencil Display",Oswald;letter-spacing:.06em;color:#ff5a3a;text-transform:uppercase}
+#modal p{margin:0 0 14px;font:12px "Share Tech Mono";color:#c06a50;line-height:1.4}
+#modal input{width:100%;box-sizing:border-box;font:18px "Share Tech Mono";color:#ffb39f;background:#120605;border:1px solid #000;border-radius:5px;padding:9px 12px;outline:none;box-shadow:inset 0 2px 6px #000}
+#modal input:focus{border-color:#ff4a2a}
+#modal .row{display:flex;gap:8px;align-items:center;margin-top:14px}
+#modal .row .grow{flex:1}
+#modal .lbl{font:600 11px Oswald;letter-spacing:.1em;color:#9a958a;text-transform:uppercase;margin-right:4px}
+#modal .pill.cur{color:#ffd6c8;box-shadow:0 0 0 1px #ff5a3a,0 0 12px rgba(255,60,30,.45),inset 0 1px 0 #555}
+#modal .pill.go{color:#fff;background:linear-gradient(#5a1510,#3a0d0a);box-shadow:inset 0 1px 0 #8a2a20,0 0 14px rgba(255,43,28,.4)}
 #loading{position:absolute;inset:0;display:grid;place-items:center;font:14px "Share Tech Mono";color:#7a3a30;z-index:30;background:#121314}
 </style>
 </head>
@@ -105,19 +120,21 @@ body{font:13px/1.3 Oswald,system-ui,sans-serif;color:var(--ink)}
 <div id="artpanel"><div class="frame"><canvas id="artpc" width="440" height="1240"></canvas></div><div class="lab" id="artlab">ART · BOUNCE</div></div>
 <div class="top">
   <div class="title">BOUNCE</div><div class="ver" id="ver">by INFEED</div>
-  <div class="tabs"><button class="pill cur" id="tabMain" data-help="The bounce: groove, timing, filter, drive, bounces."><i></i>Main</button><button class="pill" id="tabFx" data-help="Effects on the bounce only (the kick stays clean): Reverse Swell, Echo, Gated Space. The light is on when any of them is in use."><i></i>FX</button></div>
+  <div class="tabs"><button class="pill cur" id="tabMain" data-help="The bounce: groove, timing, filter, drive, bounces."><i></i>Main</button><button class="pill" id="tabFx" data-help="Effects on the bounce only (the kick stays clean): Reverse Swell, Echo, Gated Space, Pitch Dive. The light is on when any of them is in use."><i></i>FX</button></div>
   <div class="grow"></div>
   <div class="nixie" data-help="Tempo of your project. The grid on the screen and the Delay in Sync follow it."><span class="small">BPM</span><b id="bpm">---</b></div>
   <div class="nixie" data-help="Lights up on every kick BOUNCE detects."><span class="small">HIT</span><i class="led" id="ledHit"></i></div>
   <div class="lcd" id="presetLcd" data-pid="preset"><button id="pPrev" aria-label="Previous preset">◀</button><span id="pName" class="dd">INFEED CLASSIC</span><button id="pNext" aria-label="Next preset">▶</button></div>
+  <button class="pill" id="pSave" data-help="Save the current sound as a preset. Use the name of a factory preset to replace it with your version.">Save</button><button class="pill" id="pDel">Del</button>
   <button class="pill big" id="solo" data-pid="solo"><i></i>Bounce solo</button>
 </div>
 <div class="hazard"></div>
-<div class="scr" data-pid="display"><canvas id="scr" width="2348" height="416"></canvas><div class="tag">BOUNCE-SCOPE 01</div></div>
+<div class="scr" data-pid="display"><canvas id="scr" width="2348" height="356"></canvas></div>
 <div id="plates"></div>
 <img class="inlogo" src="logo.webp" alt="INFEED">
 <div class="foot" id="foot"></div>
 <canvas id="fx"></canvas>
+<div id="modal"><div class="box"></div></div>
 <div id="loading">BOUNCE · warming up…</div>
 </div>
 
@@ -140,7 +157,7 @@ function setVal(id,v){const p=PR[id];if(!p)return;setN(id,toN(p,v))}
 function refresh(id){for(const u of ups)u(id)}
 
 // ================= testi =================
-const LABEL={revMix:"Mix",revSize:"Size",echoMix:"Mix",echoTime:"Time",echoFeedback:"Feedback",echoTone:"Tone",echoPitch:"Pitch",spaceMix:"Mix",spaceSize:"Size",spaceGate:"Gate",fill:"Fill",fillType:"Fill type",pattern:"Pattern",delayMs:"Delay ms",offset:"Offset",length:"Length",tail:"Tail",lowCut:"Low cut",cutoff:"Cutoff",envAmount:"Env amount",envTime:"Env time",
+const LABEL={diveMix:"Mix",diveDepth:"Depth",diveTime:"Time",revMix:"Mix",revSize:"Size",echoMix:"Mix",echoTime:"Time",echoFeedback:"Feedback",echoTone:"Tone",echoPitch:"Pitch",spaceMix:"Mix",spaceSize:"Size",spaceGate:"Gate",fill:"Fill",fillType:"Fill type",pattern:"Pattern",delayMs:"Delay ms",offset:"Offset",length:"Length",tail:"Tail",lowCut:"Low cut",cutoff:"Cutoff",envAmount:"Env amount",envTime:"Env time",
  resonance:"Resonance",drive:"Drive",character:"Character",bounces:"Bounces",decay:"Decay",ball:"Ball curve",pitch:"Pitch",pitchStep:"Pitch step",
  swing:"Swing",humanize:"Humanize",variation:"Variation",sensitivity:"Sensitivity",level:"Level",macro:"BOUNCE",preset:"Preset",display:"Screen",steps:"Steps"};
 const PRESET_INFO={
@@ -154,11 +171,14 @@ const PRESET_INFO={
  "Reverse Rush":"The Classic plus a reverse reverb that sucks into the next kick (FX page).",
  "Dub Drop":"Dub echo on the dotted 1/8: every repeat darker and an octave lower (FX page).",
  "Gated Room":"Band-pass bounce in a room that opens with it and slams shut before the next kick (FX page).",
+ "Vinyl Brake":"Every bounce brakes like a vinyl: one octave down in 200 ms (FX page).",
  "Hat Ghost":"For hi-hats: a ghost note 1/32 behind each hat, airy High Pass.",
  "Hat Roll":"For hi-hats: a trap roll, 4 bounces at 1/32 rising a semitone each.",
  "Hat Shuffle":"For hi-hats: a swung 1/16 echo through a metallic Band Pass, slightly human."};
-const PRESET_HELP="Factory presets: 10 for kicks (the last 3 use the FX page), 3 for hi-hats (the HAT ones: put BOUNCE on the hat track). Click the name for the list. ";
-function presetHelp(){HELP.preset=PRESET_HELP+"Now: "+(PRESET_INFO[PRESETS[program]]||"")}
+const PRESET_HELP="Presets in three groups: KICK, CREATIVE (FX, vinyl, hi-hats: put the HAT ones on the hat track) and USER (yours). SAVE stores the current sound; saving with a factory name replaces it (marked *). DEL deletes yours or brings back the factory original. ";
+function presetHelp(){const p=PRESETS[program];if(!p){HELP.preset=PRESET_HELP;return}
+ HELP.preset=PRESET_HELP+"Now: "+(p.k===2?"your preset ("+p.c.toUpperCase()+").":(PRESET_INFO[p.n]||"")+(p.k===1?" (Edited by you: DEL brings back the original.)":""))}
+const pLabel=i=>{const p=PRESETS[i];return p?p.n.toUpperCase()+(p.k===1?" *":""):""};
 const HELP={
  sync:"On: the bounce follows the project tempo (Delay). Off: you set the distance in milliseconds (Delay ms).",
  delaySync:"Where the first bounce lands after the start of the kick, as a note value of the project tempo. 1/8 = the classic INFEED bounce. T = triplet, D = dotted.",
@@ -191,7 +211,7 @@ const HELP={
  humanize:"Random timing shift of a few ms on every bounce, so the loop never sounds exactly the same.",
  variation:"Tiny random changes on every hit (pitch, level, tone), so the bounce never sounds copy-pasted. 0% = every bounce identical.",
  macro:"One knob for the whole bounce. 50% = your settings as they are. Up = more bounces, louder, brighter. Down = fewer, quieter, darker. Good for live.",
- revMix:"Reverse Swell amount. A reverb of the bounce played backwards, timed to end exactly on a kick: it swells into the hit. 0 = off.", revSize:"How long and dense the reverse swell is. Low = a short suck-in right before the kick; high = a longer, washier rise.", echoMix:"Echo amount. A tempo-synced ping-pong delay on the bounce only (the kick stays clean). 0 = off.", echoTime:"Echo time, locked to the project BPM.", echoFeedback:"How many repeats. Every repeat goes through the Tone filter and the Pitch shift again.", echoTone:"Low-pass on the repeats: lower = each repeat gets darker. Below 150 Hz is always cut, so the sub stays clean.", echoPitch:"Pitch shift per repeat, in semitones. -12 = every repeat drops an octave.", spaceMix:"Gated Space amount. A reverb that opens with the bounce and slams shut before the next kick. 0 = off.", spaceSize:"Room size of the Gated Space reverb.", spaceGate:"How long the space stays open, as a share of the gap between the bounce and the next kick. 100% = it closes right before the kick.", steps:"The 16 steps are the 16th notes of the bar; each one decides what a kick landing there does. Click a step to change its type: OFF (no bounce), B = Bounce, 2X = Double (an extra hit halfway), 8VB = Octave down, G = Ghost (quiet, short, dark), R = Roll (4 fast hits). Right-click goes back. Drag up/down to set its Chance (how often it plays). White frame = step playing now. With the transport stopped every kick gets a normal bounce.",fill:"Fill: every 2, 4 or 8 bars, the last beat of the bar plays the Fill Type on every step, ignoring the pattern and the chances. A built-in variation so the loop breathes.",fillType:"What the fill plays: Double, Octave down, Ghost or Roll.",pattern:"Ready-made patterns for the 16 steps. Pick one, then tweak single steps. HAT GROOVE is made for hi-hats.",
+ revMix:"Reverse Swell amount. A reverb of the bounce played backwards, timed to end exactly on a kick: it swells into the hit. 0 = off.", revSize:"How long and dense the reverse swell is. Low = a short suck-in right before the kick; high = a longer, washier rise.", echoMix:"Echo amount. A tempo-synced ping-pong delay on the bounce only (the kick stays clean). 0 = off.", echoTime:"Echo time, locked to the project BPM.", echoFeedback:"How many repeats. Every repeat goes through the Tone filter and the Pitch shift again.", echoTone:"Low-pass on the repeats: lower = each repeat gets darker. Below 150 Hz is always cut, so the sub stays clean.", echoPitch:"Pitch shift per repeat, in semitones. -12 = every repeat drops an octave.", spaceMix:"Gated Space amount. A reverb that opens with the bounce and slams shut before the next kick. 0 = off.", spaceSize:"Room size of the Gated Space reverb.", spaceGate:"How long the space stays open, as a share of the gap between the bounce and the next kick. 100% = it closes right before the kick.", diveMix:"Pitch Dive amount. Every bounce slows down like a vinyl brake / tape stop, starting in tune. 100% = fully dived; 0 = off.", diveDepth:"How far the bounce falls, in semitones. 12 = one octave down.", diveTime:"How long the brake takes to reach the full depth. Short = a quick drop, long = a slow wind-down.", steps:"The 16 steps are the 16th notes of the bar; each one decides what a kick landing there does. Click a step to change its type: OFF (no bounce), B = Bounce, 2X = Double (an extra hit halfway), 8VB = Octave down, G = Ghost (quiet, short, dark), R = Roll (4 fast hits). Right-click goes back. Drag up/down to set its Chance (how often it plays). White frame = step playing now. With the transport stopped every kick gets a normal bounce.",fill:"Fill: every 2, 4 or 8 bars, the last beat of the bar plays the Fill Type on every step, ignoring the pattern and the chances. A built-in variation so the loop breathes.",fillType:"What the fill plays: Double, Octave down, Ghost or Roll.",pattern:"Ready-made patterns for the 16 steps. Pick one, then tweak single steps. HAT GROOVE is made for hi-hats.",
  display:"Last kick (grey) with its bounce (red) on the grid of your project. Drag to move the bounce: it snaps to the grid (in Sync it picks the nearest note value). Cmd = free, double-click = Offset 0. Numbered lines = the other bounces.",
  preset:""};
 
@@ -203,7 +223,7 @@ const FR=128,FC=16,FS=192;
 let curBuildPage="main",page="main";
 function setPage(pg){page=pg;document.querySelectorAll("#plates .plate").forEach(d=>{d.style.display=(d.dataset.page===pg||d.dataset.page==="both")?"":"none"});
  document.getElementById("tabMain").classList.toggle("cur",pg==="main");document.getElementById("tabFx").classList.toggle("cur",pg==="fx");hideTip()}
-function fxInUse(){return V("revMix")>0||V("echoMix")>0||V("spaceMix")>0}
+function fxInUse(){return V("revMix")>0||V("echoMix")>0||V("spaceMix")>0||V("diveMix")>0}
 function plate(x,y,w,h,title,art){const d=document.createElement("div");d.className="plate";Object.assign(d.style,{left:x+"px",top:y+"px",width:w+"px",height:h+"px"});
  d.innerHTML=`<h3>${title}</h3><i class="rv" style="left:8px"></i><i class="rv" style="right:8px"></i>`;d.dataset.art=art;d.dataset.page=curBuildPage;document.getElementById("plates").appendChild(d);return d}
 function knob(parent,id,x,y){const p=PR[id];if(!p)return;const k=document.createElement("div");k.className="knob";k.dataset.pid=id;k.style.left=x+"px";k.style.top=y+"px";
@@ -246,7 +266,8 @@ function openDD(anchor,list,cur,pick){
   document.addEventListener("keydown",e=>{if(e.key==="Escape"&&ddClose)ddClose()})}
  if(ddClose){const was=dd._anchor===anchor;ddClose();if(was)return}
  dd.innerHTML="";
- list.forEach((t,i)=>{const it=document.createElement("div");it.textContent=t;if(i===cur)it.className="cur";it.onclick=e=>{e.stopPropagation();ddClose();pick(i)};dd.appendChild(it)});
+ list.forEach((t,i)=>{const it=document.createElement("div");if(t&&t.h){it.className="hd";it.textContent=t.h;dd.appendChild(it);return}
+  const idx=(t&&t.i!==undefined)?t.i:i;it.textContent=(t&&t.t!==undefined)?t.t:t;if(idx===cur)it.className="cur";it.onclick=e=>{e.stopPropagation();ddClose();pick(idx)};dd.appendChild(it)});
  const ur=ui.getBoundingClientRect(),ar=anchor.getBoundingClientRect();
  dd.style.display="block";dd.style.minWidth=(ar.width/scale)+"px";dd._anchor=anchor;
  let left=(ar.left-ur.left)/scale,top=(ar.bottom-ur.top)/scale+4;const w=dd.offsetWidth,h=dd.offsetHeight;
@@ -292,6 +313,32 @@ function applyPattern(p){const t=p.chaos?Array.from({length:16},()=>1+Math.floor
  for(let i=0;i<16;i++){setIdx("type"+(i+1),t[i]);gesture("step"+(i+1),()=>setVal("step"+(i+1),c[i]));PR["step"+(i+1)].v=c[i]}
  for(let i=0;i<16;i++)drawPad(i)}
 
+// ================= preset: mostra, salva, cancella =================
+function showPreset(){const pn=document.getElementById("pName");if(!pn)return;pn.textContent=pLabel(program);presetHelp();
+ const p=PRESETS[program],del=document.getElementById("pDel");del.classList.toggle("dim",!p||p.k===0);
+ del.dataset.help=!p||p.k===0?"Factory presets can't be deleted. Save over one to make your version, then DEL brings back the original.":p.k===1?"Bring back the factory version of this preset.":"Delete this preset of yours."}
+function modal(html,init){const m=document.getElementById("modal"),b=m.querySelector(".box");b.innerHTML=html;m.classList.add("on");hideTip();
+ const close=()=>{m.classList.remove("on");b.innerHTML=""};m.onpointerdown=e=>{if(e.target===m)close()};
+ b.addEventListener("keydown",e=>{e.stopPropagation();if(e.key==="Escape")close()});init(b,close)}
+function saveDialog(){const p=PRESETS[program];let cat=p?p.c:"Kick";
+ modal(`<h4>Save preset</h4><p>Your presets live in Music › INFEED › BOUNCE › Presets, so every project sees them. Use the name of a factory preset to replace it with your version.</p>
+  <input id="mName" maxlength="40" spellcheck="false"><div class="row"><span class="lbl">Category</span><button class="pill" data-c="Kick">Kick</button><button class="pill" data-c="Creative">Creative</button><span class="grow"></span></div>
+  <p id="mWarn" style="margin:12px 0 0;min-height:16px"></p><div class="row"><span class="grow"></span><button class="pill" id="mNo">Cancel</button><button class="pill go" id="mOk">Save</button></div>`,(b,close)=>{
+  const inp=b.querySelector("#mName"),warn=b.querySelector("#mWarn"),ok=b.querySelector("#mOk"),cats=[...b.querySelectorAll("[data-c]")];
+  inp.value=p?(p.k===2||p.k===1?p.n:p.n+" 2"):"My Bounce";
+  const upd=()=>{const nm=inp.value.trim(),ex=PRESETS.find(q=>q.n.toLowerCase()===nm.toLowerCase());
+   if(ex&&ex.k<2){cat=ex.c}cats.forEach(c=>{c.classList.toggle("cur",c.dataset.c===cat);c.classList.toggle("dim",!!(ex&&ex.k<2)&&c.dataset.c!==cat)});
+   warn.textContent=!nm?"Type a name.":ex?(ex.k<2?"Replaces the factory preset \u201c"+ex.n+"\u201d with your version (DEL brings the original back).":"A preset called \u201c"+ex.n+"\u201d exists: it will be overwritten."):"";
+   ok.textContent=ex?"Overwrite":"Save";ok.classList.toggle("dim",!nm)};
+  cats.forEach(c=>c.onclick=()=>{const nm=inp.value.trim(),ex=PRESETS.find(q=>q.n.toLowerCase()===nm.toLowerCase());if(ex&&ex.k<2)return;cat=c.dataset.c;upd()});
+  const go=()=>{const nm=inp.value.trim();if(!nm)return;send({t:"savePreset",name:nm,cat});close()};
+  inp.addEventListener("input",upd);inp.addEventListener("keydown",e=>{if(e.key==="Enter")go()});
+  b.querySelector("#mNo").onclick=close;ok.onclick=go;upd();setTimeout(()=>{inp.focus();inp.select()},30)})}
+function deleteDialog(){const p=PRESETS[program];if(!p||p.k===0)return;
+ modal(`<h4>${p.k===1?"Reset preset":"Delete preset"}</h4><p>${p.k===1?"Bring back the factory version of \u201c"+p.n+"\u201d? Your edit will be deleted.":"Delete \u201c"+p.n+"\u201d? The file is removed from the Presets folder."}</p>
+  <div class="row"><span class="grow"></span><button class="pill" id="mNo">Cancel</button><button class="pill go" id="mOk">${p.k===1?"Reset":"Delete"}</button></div>`,(b,close)=>{
+  b.querySelector("#mNo").onclick=close;b.querySelector("#mOk").onclick=()=>{send({t:"deletePreset",i:program});close()};setTimeout(()=>b.querySelector("#mOk").focus(),30)})}
+
 // ================= layout =================
 function build(init){
  for(const p of init.params)PR[p.id]=Object.assign({},p);
@@ -299,8 +346,8 @@ function build(init){
  document.getElementById("ver").textContent="v"+init.version+" · by INFEED";
  document.getElementById("plates").innerHTML="";knobs.length=0;ups.length=0;
  // GROOVE: sequencer a tipi di passo + chance, fill, pattern pronti
- const G=plate(18,318,1190,118,"Groove","5");
- const pads=document.createElement("div");pads.className="pads";pads.dataset.pid="steps";Object.assign(pads.style,{left:"20px",top:"40px"});G.appendChild(pads);
+ const G=plate(18,288,1190,148,"Groove","5");
+ const pads=document.createElement("div");pads.className="pads";pads.dataset.pid="steps";Object.assign(pads.style,{left:"20px",top:"58px"});G.appendChild(pads);
  const padEls=[];
  for(let i=0;i<16;i++){const d=document.createElement("div");d.className="pad"+(i%4===0&&i?" q":"");d.innerHTML=`<i></i><b>${i+1}</b><em></em><s></s><u></u>`;pads.appendChild(d);padEls.push(d);
   const id="step"+(i+1),tid="type"+(i+1);let sy=0,sv=0,moved=false,btn=0;
@@ -318,17 +365,17 @@ function build(init){
   const em=d.querySelector("em");em.textContent=st.g;em.style.color=on?"#fff":"#5a2a22";d.querySelector("b").style.color=on?"rgba(255,235,225,.7)":"#7a3a30";
   d.querySelector("s").textContent=on&&ch<100?Math.round(ch)+"%":"";
   const u=d.querySelector("u");u.style.width=(on?Math.max(2,ch/100*26):0)+"px";u.style.background=st.c;u.style.boxShadow=`0 0 6px ${st.c}`;
-  const fz=IX("fill")>0&&i>=12;d.classList.toggle("fz",fz);if(i===12){fillTag.style.display=IX("fill")>0?"block":"none";fillTag.style.left=(d.offsetLeft+20)+"px";fillTag.style.top="28px"}
+  const fz=IX("fill")>0&&i>=12;d.classList.toggle("fz",fz);if(i===12){fillTag.style.display=IX("fill")>0?"block":"none";fillTag.style.left=(d.offsetLeft+20)+"px";fillTag.style.top="45px"}
   d.classList.toggle("now",i===curStep)};
  for(let i=0;i<16;i++)drawPad(i);
  ups.push(ch=>{if(ch==="fill"||ch==="*")for(let i=12;i<16;i++)drawPad(i)});
  // pattern pronti
- const pd=document.createElement("div");pd.className="sel";pd.dataset.pid="pattern";Object.assign(pd.style,{left:"712px",top:"40px"});
+ const pd=document.createElement("div");pd.className="sel";pd.dataset.pid="pattern";Object.assign(pd.style,{left:"712px",top:"54px"});
  pd.innerHTML=`<div class="lcdl" style="top:-13px;left:2px">Pattern</div><div class="lcd" style="min-width:168px;width:168px"><span class="dd">CHOOSE…</span></div>`;G.appendChild(pd);
  const pdl=pd.querySelector(".lcd"),pds=pd.querySelector("span");
  pds.onclick=()=>openDD(pdl,PATTERNS.map(p=>p.n),-1,k=>{applyPattern(PATTERNS[k]);pds.textContent=PATTERNS[k].n});
- lcdSel(G,712,88,78,"fill","Fill");lcdSel(G,802,88,78,"fillType","Fill type");
- [["swing",896],["humanize",992],["variation",1088]].forEach(([id,x])=>knob(G,id,x,10));
+ lcdSel(G,712,104,78,"fill","Fill");lcdSel(G,802,104,78,"fillType","Fill type");
+ [["swing",896],["humanize",992],["variation",1088]].forEach(([id,x])=>knob(G,id,x,30));
  // TIMING
  const T=plate(18,444,572,150,"Timing","1");
  pill(T,22,40,"sync","Sync");lcdSel(T,22,98,150,"delaySync","Delay");
@@ -350,20 +397,21 @@ function build(init){
  O.dataset.page="both";
  // ===== pagina FX: effetti solo sul palleggio
  curBuildPage="fx";
- const R=plate(18,318,330,276,"Reverse swell","2");
+ const R=plate(18,288,330,306,"Reverse swell","2");
  R.insertAdjacentHTML("beforeend",'<div class="tagline" style="top:44px">The bounce\'s reverb, played backwards: it swells into the next kick and ends right on it.</div>');
- [["revMix",50],["revSize",184]].forEach(([id,x])=>knob(R,id,x,120));
- const E=plate(356,318,500,276,"Echo","4");
+ [["revMix",50],["revSize",184]].forEach(([id,x])=>knob(R,id,x,150));
+ const E=plate(356,288,500,306,"Echo","4");
  E.insertAdjacentHTML("beforeend",'<div class="tagline" style="top:44px">Ping-pong delay locked to the BPM. Every repeat gets darker (Tone) and can drop in pitch.</div>');
- [["echoMix",14],["echoFeedback",106],["echoTone",198],["echoPitch",290]].forEach(([id,x])=>knob(E,id,x,120));
- lcdSel(E,398,150,82,"echoTime","Time");
- const S=plate(864,318,344,276,"Gated space","3");
+ [["echoMix",14],["echoFeedback",106],["echoTone",198],["echoPitch",290]].forEach(([id,x])=>knob(E,id,x,150));
+ lcdSel(E,398,180,82,"echoTime","Time");
+ const S=plate(864,288,344,306,"Gated space","3");
  S.insertAdjacentHTML("beforeend",'<div class="tagline" style="top:44px">A room that opens with the bounce and slams shut before the next kick.</div>');
- [["spaceMix",18],["spaceSize",124],["spaceGate",230]].forEach(([id,x])=>knob(S,id,x,120));
- const FL=plate(18,602,908,150,"Signal flow","1");
- FL.insertAdjacentHTML("beforeend",'<div class="flow"><b class="on">KICK</b><i>──── dry, untouched ────▶</i><b class="on">OUT</b></div><div class="flow" style="top:92px"><b class="on">BOUNCE</b><i>─▶</i><b id="flR">REVERSE</b><b id="flE">ECHO</b><b id="flS">SPACE</b><i>─▶ added to the bounce ─▶</i><b class="on">OUT</b></div>');
- const flow=()=>{[["flR","revMix"],["flE","echoMix"],["flS","spaceMix"]].forEach(([e,id])=>document.getElementById(e).classList.toggle("on",V(id)>0));document.getElementById("tabFx").classList.toggle("on",fxInUse())};
- ups.push(ch=>{if(ch==="*"||ch==="revMix"||ch==="echoMix"||ch==="spaceMix")flow()});
+ [["spaceMix",18],["spaceSize",124],["spaceGate",230]].forEach(([id,x])=>knob(S,id,x,150));
+ const PD=plate(18,602,908,150,"Pitch dive","5");
+ PD.insertAdjacentHTML("beforeend",'<div class="tagline" style="top:46px;right:auto;width:460px">Every bounce brakes like a vinyl (tape stop): it starts in tune and falls by Depth in Time. It comes first, so Reverse, Echo and Space hear the dived bounce.<br><br>All FX work on the bounce only: the kick stays dry and untouched.</div>');
+ [["diveMix",530],["diveDepth",640],["diveTime",750]].forEach(([id,x])=>knob(PD,id,x,30));
+ const flow=()=>document.getElementById("tabFx").classList.toggle("on",fxInUse());
+ ups.push(ch=>{if(ch==="*"||ch==="revMix"||ch==="echoMix"||ch==="spaceMix"||ch==="diveMix")flow()});
  curBuildPage="main";
  document.getElementById("tabMain").onclick=()=>{setPage("main");flow()};document.getElementById("tabFx").onclick=()=>{setPage("fx");flow()};
  setPage(page);flow();
@@ -371,10 +419,13 @@ function build(init){
  const so=document.getElementById("solo");so.onclick=()=>setBool("solo",!ON("solo"));
  ups.push(ch=>{if(ch==="solo"||ch==="*")so.classList.toggle("on",ON("solo"))});so.classList.toggle("on",ON("solo"));
  const pn=document.getElementById("pName"),pl=document.getElementById("presetLcd");
- const pick=i=>{program=(i+PRESETS.length)%PRESETS.length;send({t:"preset",i:program});pn.textContent=(PRESETS[program]||"").toUpperCase();presetHelp();if(tipEl===pl)showTip(pl)};
+ const pick=i=>{if(!PRESETS.length)return;program=(i+PRESETS.length)%PRESETS.length;send({t:"preset",i:program});showPreset();if(tipEl===pl)showTip(pl)};
  document.getElementById("pPrev").onclick=()=>pick(program-1);document.getElementById("pNext").onclick=()=>pick(program+1);
- pn.onclick=()=>openDD(pl,PRESETS.map(s=>s.toUpperCase()),program,pick);
- pn.textContent=(PRESETS[program]||"").toUpperCase();presetHelp();
+ pn.onclick=()=>{const items=[];const grp=(h,f)=>{const ix=PRESETS.map((p,i)=>i).filter(i=>f(PRESETS[i]));if(ix.length){items.push({h});ix.forEach(i=>items.push({t:pLabel(i),i}))}};
+  grp("KICK",p=>p.k<2&&p.c==="Kick");grp("CREATIVE",p=>p.k<2&&p.c==="Creative");grp("USER · KICK",p=>p.k===2&&p.c==="Kick");grp("USER · CREATIVE",p=>p.k===2&&p.c==="Creative");
+  openDD(pl,items,program,pick)};
+ document.getElementById("pSave").onclick=saveDialog;document.getElementById("pDel").onclick=deleteDialog;
+ showPreset();
  document.getElementById("loading").style.display="none";
  refresh("*");drawScreen()}
 
@@ -384,14 +435,15 @@ function onTick(t){
  if(t.p)for(const id in t.p){const p=PR[id];if(!p)continue;const[n,v,text]=t.p[id];p.v=v;p.text=text;if(!(dragId===id&&p.type==="float"))p.n=n;refresh(id)}   // mentre trascini: la posizione resta quella del mouse, il valore scritto segue il plugin
  if(t.bpm&&(t.bpm!==bpm||!bpmShown)){bpm=t.bpm;bpmShown=true;document.getElementById("bpm").textContent=bpm.toFixed(1)}
  if(t.step!==undefined&&t.step!==curStep){const old=curStep;curStep=t.step;if(window.drawPad){if(old>=0)drawPad(old);if(curStep>=0)drawPad(curStep)}}
- if(t.program!==undefined&&t.program!==program){program=t.program;document.getElementById("pName").textContent=(PRESETS[program]||"").toUpperCase();presetHelp()}
+ if(t.bank){PRESETS=t.bank;if(t.program!==undefined)program=t.program;showPreset()}
+ if(t.program!==undefined&&t.program!==program){program=t.program;showPreset()}
  if(t.hits!==undefined){if(hits>=0&&t.hits>hits){hitE=1;led(true);beatAt=performance.now()}hits=t.hits}
  if(t.snap)newSnap(t.snap)
  drawScreen()}
 let ledT=0;function led(on){const l=document.getElementById("ledHit");l.classList.add("on");clearTimeout(ledT);ledT=setTimeout(()=>l.classList.remove("on"),90)}
 
 // ================= schermo: kick + palleggio sulla griglia =================
-const scr=document.getElementById("scr"),sg=scr.getContext("2d"),SW=1174,SH=208,PRE=5;
+const scr=document.getElementById("scr"),sg=scr.getContext("2d"),SW=1174,SH=178,PRE=5;
 const PX0=46,PX1=SW-14,PY0=30,PY1=SH-22;
 function delayNow(){const sync=ON("sync");const base=sync?(SYNC[IX("delaySync")]||0.5)*60000/Math.max(30,Math.min(400,bpm)):V("delayMs");return Math.max(8,base+V("offset"))}
 function bounceTimes(){const t0=delayNow(),r=1-0.6*V("ball")/100,nb=Math.max(1,Math.min(4,IX("bounces")+Math.round((V("macro")/100-0.5)*4)));
