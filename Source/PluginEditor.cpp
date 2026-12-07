@@ -361,6 +361,10 @@ String BounceEditor::helpFor (const String& id)
         { "diveMix", "Pitch Dive amount. Every bounce slows down like a vinyl brake / tape stop, starting in tune. 100% = fully dived; 0 = off." },
         { "diveDepth", "How far the bounce falls, in semitones. 12 = one octave down." },
         { "diveTime", "How long the brake takes to reach the full depth. Short = a quick drop, long = a slow wind-down." },
+        { "revOn", "Turns the Reverse Swell on or off without losing its settings." },
+        { "echoOn", "Turns the Echo on or off without losing its settings." },
+        { "spaceOn", "Turns the Gated Space on or off without losing its settings." },
+        { "diveOn", "Turns the Pitch Dive on or off without losing its settings." },
         { "fill",        "Fill: every 2, 4 or 8 bars, the last beat of the bar plays the Fill Type on every step, ignoring the pattern and the chances. A built-in variation so the loop breathes." },
         { "fillType",    "What the fill plays: Double, Octave down, Ghost or Roll." },
         { "display",     "Last kick (grey) with its bounce (orange) on the project grid. Drag the orange line to move the bounce: it snaps to the grid. Cmd = free, double-click = Offset 0. Numbered lines = the other bounces." } };

@@ -104,6 +104,8 @@ AudioProcessorValueTreeState::ParameterLayout BounceProcessor::createLayout()
     p.push_back (std::make_unique<F> (ParameterID { "spaceMix", 1 }, "Space Mix", NormalisableRange<float> (0.0f, 100.0f, 0.1f), 0.0f, pct));
     p.push_back (std::make_unique<F> (ParameterID { "spaceSize", 1 }, "Space Size", NormalisableRange<float> (0.0f, 100.0f, 0.1f), 40.0f, pct));
     p.push_back (std::make_unique<F> (ParameterID { "spaceGate", 1 }, "Space Gate", NormalisableRange<float> (0.0f, 100.0f, 0.1f), 70.0f, pct));
+    for (const char* id : { "revOn", "echoOn", "spaceOn", "diveOn" })   // accende/spegne ogni effetto senza perdere il Mix
+        p.push_back (std::make_unique<AudioParameterBool> (ParameterID { id, 1 }, String (id).upToFirstOccurrenceOf ("On", false, false).replace ("rev", "Reverse").replace ("echo", "Echo").replace ("space", "Space").replace ("dive", "Dive") + " On", true));
     p.push_back (std::make_unique<F> (ParameterID { "diveMix", 1 }, "Dive Mix", NormalisableRange<float> (0.0f, 100.0f, 0.1f), 0.0f, pct));
     p.push_back (std::make_unique<F> (ParameterID { "diveDepth", 1 }, "Dive Depth", NormalisableRange<float> (1.0f, 36.0f, 1.0f), 12.0f,
                                       A().withLabel ("st").withStringFromValueFunction ([] (float v, int) { return "-" + String ((int) std::round (v)) + " st"; })
@@ -201,17 +203,17 @@ void BounceProcessor::processBlock (AudioBuffer<float>& buffer, MidiBuffer&)
     p.swing       = param ("swing") * 0.01f;
     p.humanizeMs  = param ("humanize");
     p.macro       = param ("macro") * 0.01f;
-    p.fx.revMix       = param ("revMix") * 0.01f;
+    p.fx.revMix       = param ("revOn") > 0.5f ? param ("revMix") * 0.01f : 0.0f;
     p.fx.revSize      = param ("revSize") * 0.01f;
-    p.fx.echoMix      = param ("echoMix") * 0.01f;
+    p.fx.echoMix      = param ("echoOn") > 0.5f ? param ("echoMix") * 0.01f : 0.0f;
     p.fx.echoBeats    = (float) echoBeats ((int) param ("echoTime"));
     p.fx.echoFeedback = param ("echoFeedback") * 0.01f;
     p.fx.echoToneHz   = param ("echoTone");
     p.fx.echoPitchSt  = param ("echoPitch");
-    p.fx.spaceMix     = param ("spaceMix") * 0.01f;
+    p.fx.spaceMix     = param ("spaceOn") > 0.5f ? param ("spaceMix") * 0.01f : 0.0f;
     p.fx.spaceSize    = param ("spaceSize") * 0.01f;
     p.fx.spaceGate    = param ("spaceGate") * 0.01f;
-    p.fx.diveMix      = param ("diveMix") * 0.01f;
+    p.fx.diveMix      = param ("diveOn") > 0.5f ? param ("diveMix") * 0.01f : 0.0f;
     p.fx.diveDepthSt  = param ("diveDepth");
     p.fx.diveTimeMs   = param ("diveTime");
     for (int i = 0; i < 16; ++i) p.steps[(size_t) i] = stepParams[(size_t) i]->load() * 0.01f;

@@ -52,9 +52,10 @@ static int firstBounceSample (BounceProcessor& p, int channels)
 
 // render di un preset in solo su kick (4/4) o hi-hat (sedicesimi) a 140 BPM: conta i colpi d'ingresso e le raffiche del palleggio
 struct PresetRender { int inHits = 0, bursts = 0; float peak = 0; bool finite = true; };
-static PresetRender renderPreset (int index, bool hats)
+static PresetRender renderPreset (int index, bool hats, const char* offId = nullptr)
 {
     BounceProcessor p; p.applyPreset (index); setP (p, "solo", 1);
+    if (offId != nullptr) setP (p, offId, 0);
     const double sr = 48000; const int B = 480, N = B * 400, step = (int) (sr * 60 / 140 / (hats ? 4 : 1));
     p.setPlayConfigDetails (2, 2, sr, B); p.prepareToPlay (sr, B);
     juce::AudioBuffer<float> buf (2, B); juce::MidiBuffer m; juce::Random rnd (7);
@@ -225,6 +226,12 @@ int main()
             const int minBursts = (int) (r.inHits * (hats ? 0.85 : 0.9));
             std::printf ("     %-18s %s: %3d colpi -> %3d raffiche, picco %.2f\n", name.toRawUTF8(), hats ? "hat " : "kick", r.inHits, r.bursts, r.peak);
             check (r.finite && r.peak > 0.02f && r.peak < 4.0f && r.bursts >= minBursts, ("preset " + name).toRawUTF8());
+        }
+        {   // tasto On degli effetti: Dub Drop con l'Echo spento suona come senza eco
+            BounceProcessor pp2; int dub = -1; for (int i = 0; i < pp2.numPresets(); ++i) if (pp2.presetName (i) == "Dub Drop") dub = i;
+            const auto on = renderPreset (dub, false), off = renderPreset (dub, false, "echoOn");
+            std::printf ("     Dub Drop: raffiche con Echo acceso %d, spento %d\n", on.bursts, off.bursts);
+            check (dub >= 0 && on.bursts > off.bursts && off.bursts == off.inHits, "FX: il tasto On spegne l'effetto");
         }
         // un preset dopo l'altro: i parametri non toccati dal preset tornano al default
         BounceProcessor q; q.applyPreset (q.numPresets() - 1); q.applyPreset (0);
