@@ -23,7 +23,7 @@ public:
     bool acceptsMidi() const override { return false; }
     bool producesMidi() const override { return false; }
     bool isMidiEffect() const override { return false; }
-    double getTailLengthSeconds() const override { return 3.1; }   // 4 rimbalzi x 600 ms + Length + coda del Metal
+    double getTailLengthSeconds() const override { return 8.0; }   // palleggio (3.1 s) + code di Echo e Space
 
     struct Preset { juce::String name; std::vector<std::pair<juce::String, float>> values; };
     static const std::vector<Preset>& factoryPresets();
@@ -44,6 +44,9 @@ public:
 
     static juce::AudioProcessorValueTreeState::ParameterLayout createLayout();
     static const juce::StringArray& syncNames();
+    static const juce::StringArray& stepTypeNames();
+    static const juce::StringArray& echoNames();
+    static double echoBeats (int i);
     static double syncBeats (int index);   // durata della divisione in quarti
 
     // per i test: delay effettivo in ms con un certo BPM
@@ -72,6 +75,7 @@ private:
     std::atomic<double> bpmForUi { 140.0 };
     std::atomic<int64_t> hitCountUi { 0 };
     std::array<std::atomic<float>*, 16> stepParams {};
+    std::array<std::atomic<float>*, 16> typeParams {};
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (BounceProcessor)
 };

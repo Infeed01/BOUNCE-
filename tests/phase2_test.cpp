@@ -1,4 +1,5 @@
 // Test Fase 2: multi-bounce con curva pallina, decay, pitch, sequencer a 16 step, swing, humanize, macro.
+#include <string>
 #include "../Source/BounceEngine.h"
 #include <chrono>
 #include <cstdlib>
@@ -35,6 +36,7 @@ static std::vector<float> run (bounce::Params p, const std::vector<float>& in, i
     for (size_t s0 = 0; s0 < y.size(); s0 += 256)
     {
         p.ppqValid = transport; p.ppqAtBlock = ((double) s0 - (double) first) / spb;
+        p.ppqBarStart = std::floor (p.ppqAtBlock / 4.0) * 4.0;
         e.setParams (p);
         float* ch[1] = { y.data() + s0 };
         e.process (ch, 1, (int) std::min<size_t> (256, y.size() - s0));
@@ -128,6 +130,74 @@ int main()
         for (int b = 0; b < 16; ++b) if (peakIn (w3, first + (int64_t) b * step + (int64_t) (0.04 * SR), first + (int64_t) b * step + (int64_t) (0.1 * SR)) > 0.01f) ++all;
         check (all == 16, "trasporto fermo: palleggio su tutti i kick");
     }
+    {   // tipi di passo (kick sui quarti = step 1, 5, 9, 13)
+        auto at = [&] (const std::vector<float>& w, int b, double ms0, double ms1)
+        { return peakIn (w, first + (int64_t) b * step + (int64_t) (ms0 * 0.001 * SR), first + (int64_t) b * step + (int64_t) (ms1 * 0.001 * SR)); };
+        auto zc = [&] (const std::vector<float>& w, int b)   // passaggi per lo zero nel palleggio: misura del pitch
+        { int n = 0; const int64_t a = first + (int64_t) b * step + (int64_t) (0.047 * SR); for (int64_t i = a; i < a + (int64_t) (0.02 * SR); ++i) if ((w[(size_t) i] > 0) != (w[(size_t) i + 1] > 0)) ++n; return n; };
+        bounce::Params p; p.delayMs = 45; p.lengthMs = 40; p.variation = 0; p.envAmount = 0.5f; p.cutoffHz = 2000;
+        p.types = { 1, 0, 0, 0, 3, 0, 0, 0, 4, 0, 0, 0, 1, 0, 0, 0 };   // Bounce, Octave, Ghost, Bounce
+        auto w = run (p, in, first, true);
+        const float pb = at (w, 0, 40, 100), pg = at (w, 2, 40, 100);
+        // pitch su un punch a 600 Hz fisso: Octave -> 300 Hz (metà dei passaggi per lo zero)
+        std::vector<float> tone = in; std::fill (tone.begin(), tone.end(), 0.0f);
+        for (int b = 0; b < 16; ++b)
+            for (int i = 0; i < (int) (SR * 0.2); ++i)
+            { const double t = i / SR; tone[(size_t) (first + (int64_t) b * step + i)] = (float) (0.8 * std::sin (2 * bounce::kPi * 600 * t) * std::exp (-t * 10) * std::min (1.0, t / 0.0004)); }
+        bounce::Params pt = p; pt.cutoffHz = 5000; pt.envAmount = 0;
+        auto wt = run (pt, tone, first, true);
+        const int zb = zc (wt, 0), zo = zc (wt, 1);
+        std::printf ("     tipi: Bounce picco %.2f, Ghost %.2f; passaggi per lo zero Bounce %d, Octave %d\n", pb, pg, zb, zo);
+        check (pb > 0.05f && pg < pb * 0.45f && pg > pb * 0.05f, "passo Ghost: palleggio piano");
+        check (zo > 0 && std::abs ((double) zo / zb - 0.5) < 0.12, "passo Octave: un'ottava sotto");
+        p.types = { 2, 0, 0, 0, 5, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 };   // Double, Roll
+        p.lengthMs = 15;
+        auto w2 = run (p, in, first, true);
+        const auto sd = bounceStarts (w2, first + (int64_t) (0.012 * SR), first + (int64_t) (0.2 * SR));
+        const auto sr = bounceStarts (w2, first + step + (int64_t) (0.012 * SR), first + step + (int64_t) (0.2 * SR));
+        std::printf ("     Double: %zu colpi (%.1f ms ...), Roll: %zu colpi\n", sd.size(), sd.empty() ? 0.0 : sd[0] + 12, sr.size());
+        check (sd.size() == 2 && std::abs (sd[0] + 12 - 22.5) < 2.0, "passo Double: un colpo in più a metà");
+        check (sr.size() == 4, "passo Roll: 4 colpi");
+        // fill ogni 2 battute, tutto il resto spento: palleggio solo sull'ultimo quarto delle battute 2 e 4
+        p.types.fill (0); p.fillEvery = 2; p.fillType = 1; p.lengthMs = 30;
+        auto w3 = run (p, in, first, true);
+        std::string got;
+        for (int b = 0; b < 16; ++b) if (at (w3, b, 40, 100) > 0.01f) got += std::to_string (b) + " ";
+        std::printf ("     fill ogni 2 battute: palleggio sui quarti %s(attesi 7 15)\n", got.c_str());
+        check (got == "7 15 ", "fill: solo l'ultimo quarto ogni 2 battute");
+    }
+    {   // pagina FX: ogni effetto si sente dove deve, il kick resta pulito, tutto stabile
+        auto rms = [&] (const std::vector<float>& w, int b, double ms0, double ms1)
+        { double e = 0; int64_t a = first + (int64_t) b * step + (int64_t) (ms0 * 0.001 * SR), z = first + (int64_t) b * step + (int64_t) (ms1 * 0.001 * SR);
+          for (int64_t i = a; i < z; ++i) e += (double) w[(size_t) i] * w[(size_t) i]; return std::sqrt (e / std::max<int64_t> (1, z - a)); };
+        bounce::Params p; p.delayMs = 45; p.lengthMs = 40;
+        auto w0 = run (p, in, first, true);
+        // Reverse Swell: cresce nell'ultimo tratto prima del kick dopo
+        bounce::Params pr = p; pr.fx.revMix = 1; pr.fx.revSize = 0.6f;
+        auto wr = run (pr, in, first, true);
+        const double early = rms (wr, 4, 250, 320), late = rms (wr, 4, 340, 420), off = rms (w0, 4, 340, 420);
+        std::printf ("     Reverse Swell: prima del kick %.4f -> %.4f (senza: %.4f)\n", early, late, off);
+        check (late > early * 1.3 && late > off * 5 && late > 0.002, "Reverse Swell: cresce verso il kick");
+        // Echo a 1/8: la ripetizione del palleggio arriva 1/8 dopo
+        bounce::Params pe = p; pe.fx.echoMix = 1; pe.fx.echoBeats = 0.5f; pe.fx.echoFeedback = 0.3f;
+        auto we = run (pe, in, first, true);
+        const double e1 = rms (we, 4, 250, 300), e0 = rms (w0, 4, 250, 300);
+        std::printf ("     Echo 1/8: dopo 214 ms %.4f (senza: %.4f)\n", e1, e0);
+        check (e1 > e0 * 5 && e1 > 0.003, "Echo: ripetizione a tempo");
+        // Gated Space: chiuso tra kick e palleggio, aperto dopo il palleggio
+        bounce::Params ps = p; ps.fx.spaceMix = 1; ps.fx.spaceSize = 0.6f; ps.fx.spaceGate = 0.7f; ps.lengthMs = 20;
+        auto wsp = run (ps, in, first, true), wsp0 = run ([&] { auto q = ps; q.fx.spaceMix = 0; return q; } (), in, first, true);
+        const double opened = rms (wsp, 4, 120, 200) - rms (wsp0, 4, 120, 200), closed = rms (wsp, 4, 395, 425) - rms (wsp0, 4, 395, 425);
+        std::printf ("     Gated Space: aperto %.4f, sul finale %.4f\n", opened, closed);
+        check (opened > 0.003 && closed < opened * 0.2, "Gated Space: si apre col palleggio, si chiude prima del kick");
+        // tutto al massimo: stabile, niente NaN, niente esplosioni
+        bounce::Params px = p; px.fx = { 1, 1, 1, 0.5f, 0.9f, 18000, -12, 1, 1, 1 };
+        auto wx = run (px, in, first, true);
+        bool fin = true; for (float v : wx) fin = fin && std::isfinite (v);
+        const float pkx = peakIn (wx, 0, (int64_t) wx.size());
+        std::printf ("     tutti gli effetti al massimo: picco %.2f\n", pkx);
+        check (fin && pkx < 4.0f, "FX al massimo: stabile");
+    }
     {   // swing: Delay 1/16 -> il palleggio cade su un sedicesimo in levare -> arriva dopo di 1/3 di sedicesimo * swing
         bounce::Params p; p.delayMs = (float) (60000 / BPM / 4); p.lengthMs = 20; p.swing = 1.0f;
         auto w = run (p, in, first, true);
@@ -173,12 +243,13 @@ int main()
         for (int b = 0; b * st16 + (int) (SR * 0.06) < (int) roll.size(); ++b) for (int i = 0; i < (int) (SR * 0.06); ++i)
         { const double t = i / SR; roll[(size_t) (b * st16 + i)] += (float) (0.8 * std::sin (2 * bounce::kPi * (60 + 300 * std::exp (-t * 60)) * t) * std::exp (-t * 30)); }
         bounce::Params p; p.delayMs = 60; p.lengthMs = 250; p.bounces = 4; p.driven = true; p.driveType = 0; p.bpm = 160;
+        p.fx = { 1, 0.7f, 1, 0.5f, 0.6f, 6000, -5, 1, 0.6f, 0.7f };   // con tutti gli effetti accesi
         bounce::Engine e; e.setParams (p); e.prepare (SR, 2);
         std::vector<float> L = roll, R = roll;
         const auto t0 = std::chrono::steady_clock::now();
         for (size_t s0 = 0; s0 < L.size(); s0 += 512) { float* ch[2] = { L.data() + s0, R.data() + s0 }; e.process (ch, 2, (int) std::min<size_t> (512, L.size() - s0)); }
         const double cpu = std::chrono::duration<double> (std::chrono::steady_clock::now() - t0).count() / 20.0 * 100.0;
-        std::printf ("     caso estremo (sedicesimi, 4 rimbalzi, 250 ms, Driven, stereo 48 kHz): %.1f%% di un core\n", cpu);
+        std::printf ("     caso estremo (sedicesimi, 4 rimbalzi, 250 ms, Driven, tutti gli FX, stereo 48 kHz): %.1f%% di un core\n", cpu);
         if (std::getenv ("CI") == nullptr) check (cpu < 30.0, "CPU limitata nel caso estremo (prima della correzione: ~64%)");
         else std::printf ("     (in CI la CPU si misura soltanto: le macchine condivise non sono affidabili per i tempi)\n");
     }

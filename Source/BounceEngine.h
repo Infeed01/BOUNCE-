@@ -16,6 +16,7 @@
 #include <vector>
 #include "FoldShaper.h"
 #include "Oversampler.h"
+#include "BounceFx.h"
 
 namespace bounce
 {
@@ -55,6 +56,11 @@ struct Params
     float humanizeMs  = 0.0f;     // spostamento casuale +-ms
     float macro       = 0.5f;     // macro BOUNCE: 0.5 = neutra
     std::array<float, 16> steps { 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1 };   // probabilità per sedicesimo della battuta
+    std::array<int, 16> types { 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1 };       // cosa fa il kick su quel sedicesimo (StepType)
+    int   fillEvery   = 0;        // 0 = niente fill; N = l'ultimo quarto di ogni N battute usa fillType su tutti i passi
+    int   fillType    = 5;        // StepType del fill
+    double barLenQ    = 4.0;      // lunghezza della battuta in quarti (dal tempo in chiave)
+    FxParams fx;                  // pagina FX: effetti sul solo palleggio
     bool  ppqValid    = false;    // trasporto attivo: posizione in battuta nota
     double ppqAtBlock = 0.0;      // posizione (in quarti) del primo campione del blocco
     double ppqBarStart = 0.0;     // inizio dell'ultima battuta (in quarti), dall'host
@@ -189,6 +195,9 @@ private:
 
 // ------------------------------------------------------------------ istantanea per il display
 // L'ultimo kick (canale 1) e il suo palleggio, dall'inizio del colpo in poi, per disegnarli sulla griglia.
+// tipi di passo del sequencer
+enum StepType { stepOff = 0, stepBounce, stepDouble, stepOctave, stepGhost, stepRoll, kNumStepTypes };
+
 struct Snapshot
 {
     std::vector<float> in, wet;   // campioni dall'inizio del colpo - preMs
@@ -232,6 +241,8 @@ public:
         levelCoef = std::exp (-1.0 / (sr * 0.02));
         soloCoef = std::exp (-1.0 / (sr * 0.005));
         soloSm = p.solo ? 1.0 : 0.0;
+        fx.prepare (sr);
+        fx.set (p.fx, p.bpm, p.delayMs);
         reset();
     }
 
@@ -246,12 +257,14 @@ public:
         pending = -1; pendingMax = 0; hitRef = 0;
         now = 0;
         hits = 0;
+        fx.reset();
     }
 
     void setParams (const Params& np)
     {
         if (np.sensitivity != p.sensitivity) det.setSensitivity (np.sensitivity);
         p = np;
+        fx.set (p.fx, p.bpm, p.delayMs);
     }
 
     // canali processati sul posto; ritorna quanti colpi ha riconosciuto in questo blocco
@@ -290,6 +303,7 @@ public:
                     {
                         hitRef = std::max (hitRef, pendingMax);
                         startVoice (c); ++found; ++hits;
+                        fx.onKick (lastOnset);
                     }
                     else det.since = det.refractory + 1;   // falso allarme: pronto per il prossimo
                 }
@@ -299,14 +313,16 @@ public:
             // 2) somma le voci
             levelSm = levelTarget + levelCoef * (levelSm - levelTarget);
             soloSm = (p.solo ? 1.0 : 0.0) + soloCoef * (soloSm - (p.solo ? 1.0 : 0.0));   // niente click quando si accende Solo
+            double wet[kMaxCh] = { 0, 0 };
             for (int k = 0; k < c; ++k)
             {
-                double wet = 0;
-                for (auto& v : voices) if (v.active) wet += v.render (*this, k);
-                const float dry = ch[k][i];
-                ch[k][i] = (float) ((double) dry * (1.0 - soloSm) + wet * levelSm);
-                if (k == 0) wetRing[(size_t) (now & mask)] = (float) (wet * levelSm);
+                for (auto& v : voices) if (v.active) wet[k] += v.render (*this, k);
+                wet[k] *= levelSm;
             }
+            wetRing[(size_t) (now & mask)] = (float) wet[0];   // il display mostra il palleggio senza effetti
+            if (fx.active()) fx.process (wet, c, now);
+            for (int k = 0; k < c; ++k)
+                ch[k][i] = (float) ((double) ch[k][i] * (1.0 - soloSm) + wet[k]);
             if (capEnd >= 0 && now >= capEnd) finishCapture();
             for (auto& v : voices) if (v.active) v.advance();
             ++now;
@@ -564,38 +580,78 @@ private:
 
         const double bpm = std::clamp ((double) p.bpm, 30.0, 400.0), beatMs = 60000.0 / bpm, spb = sr * 60.0 / bpm;
         double ppqOn = 0;
+        int type = stepBounce;
         if (p.ppqValid)
         {
-            // sequencer: in che sedicesimo della battuta cade questo kick
+            // sequencer: in che sedicesimo della battuta cade questo kick, e cosa deve fare
             ppqOn = p.ppqAtBlock + (double) (onset - blockStart) / spb;
-            const int step = ((int) std::floor ((ppqOn - p.ppqBarStart) * 4.0 + 0.25) % 16 + 16) % 16;
+            // il kick può cadere già nella battuta dopo quella che l'host ha dato a inizio blocco
+            const double barLen = std::max (1.0, p.barLenQ), bar16 = barLen * 4.0;
+            double pos16 = (ppqOn - p.ppqBarStart) * 4.0 + 0.25;
+            const double barOff = std::floor (pos16 / bar16);
+            pos16 -= barOff * bar16;
+            const int step = ((int) std::floor (pos16) % 16 + 16) % 16;
             lastStep = step;
-            if (rnd() >= std::clamp ((double) p.steps[(size_t) step], 0.0, 1.0)) return;   // questo kick niente palleggio
+            type = std::clamp (p.types[(size_t) step], 0, kNumStepTypes - 1);
+            lastFill = false;
+            double chance = std::clamp ((double) p.steps[(size_t) step], 0.0, 1.0);
+            if (p.fillEvery > 0 && pos16 >= bar16 - 4.0)   // ultimo quarto della battuta
+            {
+                const long long bar = (long long) std::floor ((p.ppqBarStart + 0.01) / barLen + barOff);
+                if (((bar % p.fillEvery) + p.fillEvery) % p.fillEvery == p.fillEvery - 1)
+                {
+                    type = std::clamp (p.fillType, 1, kNumStepTypes - 1);
+                    chance = 1.0;
+                    lastFill = true;
+                }
+            }
+            if (type == stepOff || rnd() >= chance) return;   // questo kick niente palleggio
         }
 
         const double delayMs = std::clamp ((double) p.delayMs, kMinDelayMs, kMaxDelayMs);
-        const double r = 1.0 - 0.6 * std::clamp ((double) p.ball, 0.0, 1.0);
+        double r = 1.0 - 0.6 * std::clamp ((double) p.ball, 0.0, 1.0);
+        // il tipo di passo cambia il palleggio di questo kick
+        double typeDb = 0, typePitch = 0, typeEnv = 1, typeCut = 1, typeLen = 1, typeDecay = 0;
+        int nbT = nb;
         double tMs = 0, spacing = delayMs;
-        for (int j = 0; j < nb; ++j)
+        switch (type)
+        {
+            case stepDouble:   // un colpo in più a metà strada: "ta-ta"
+                startOne (onset, c, std::max (kMinDelayMs, delayMs * 0.5 + jitterMs (beatMs, ppqOn, delayMs * 0.5)),
+                          std::pow (10.0, (macroDb - 5.0) / 20.0), 0.8, std::exp2 (std::clamp ((double) p.pitchSt, -24.0, 24.0) / 12.0), macroEnv, 1.0);
+                break;
+            case stepOctave: typePitch = -12; break;
+            case stepGhost:  typeDb = -11; typeEnv = 0.6; typeCut = 0.75; typeLen = 0.6; break;
+            case stepRoll:   nbT = 4; spacing = delayMs * 0.5; r = 1.0; typeDecay = -3; typeLen = 0.7; break;
+            default: break;
+        }
+        for (int j = 0; j < nbT; ++j)
         {
             tMs += spacing;                    // 1° rimbalzo a Delay, poi distanze che si accorciano (Ball)
             spacing *= r;
-            double at = tMs;
-            if (p.humanizeMs > 0) at += (rnd() * 2.0 - 1.0) * std::min (10.0, (double) p.humanizeMs);
-            if (p.ppqValid && p.swing > 0)     // swing: i sedicesimi in levare arrivano un po' dopo
-            {
-                const double pos16 = (ppqOn + at / beatMs) * 4.0, nearest = std::round (pos16);
-                if (((long long) nearest & 1) && std::abs (pos16 - nearest) < 0.25) at += p.swing * (beatMs / 4.0) / 3.0;
-            }
-            const double relDb = macroDb + j * std::min (0.0, (double) p.decayDb);
-            const double pitch = std::clamp ((double) p.pitchSt + j * p.pitchStepSt, -24.0, 24.0);
+            const double at = tMs + jitterMs (beatMs, ppqOn, tMs);
+            const double relDb = macroDb + typeDb + j * (std::min (0.0, (double) p.decayDb) + typeDecay);
+            const double pitch = std::clamp ((double) p.pitchSt + typePitch + j * p.pitchStepSt, -24.0, 24.0);
             if (j < 4) lastBounceMs[(size_t) j] = std::max (kMinDelayMs, at);
             lastBounceCount = j + 1;
             const double var = std::clamp ((double) p.variation, 0.0, 1.0);   // micro-variazioni: mai due colpi identici
             const double vCents = (rnd() * 2.0 - 1.0) * 8.0 * var, vDb = (rnd() * 2.0 - 1.0) * 0.8 * var, vCut = 1.0 + (rnd() * 2.0 - 1.0) * 0.05 * var;
-            startOne (onset, c, std::max (kMinDelayMs, at), std::pow (10.0, (relDb + vDb) / 20.0), std::pow (0.85, j),
-                      std::exp2 ((pitch + vCents * 0.01) / 12.0), macroEnv, vCut);
+            startOne (onset, c, std::max (kMinDelayMs, at), std::pow (10.0, (relDb + vDb) / 20.0), std::pow (0.85, j) * typeLen,
+                      std::exp2 ((pitch + vCents * 0.01) / 12.0), macroEnv * typeEnv, vCut * typeCut);
         }
+    }
+
+    // humanize e swing applicati a un colpo che cade tMs dopo il kick
+    double jitterMs (double beatMs, double ppqOn, double tMs) noexcept
+    {
+        double d = 0;
+        if (p.humanizeMs > 0) d += (rnd() * 2.0 - 1.0) * std::min (10.0, (double) p.humanizeMs);
+        if (p.ppqValid && p.swing > 0)     // swing: i sedicesimi in levare arrivano un po' dopo
+        {
+            const double pos16 = (ppqOn + (tMs + d) / beatMs) * 4.0, nearest = std::round (pos16);
+            if (((long long) nearest & 1) && std::abs (pos16 - nearest) < 0.25) d += p.swing * (beatMs / 4.0) / 3.0;
+        }
+        return d;
     }
 
     // voce per un nuovo rimbalzo. Tetto: max 24 voci in totale e 8 che suonano insieme (CPU limitata
@@ -720,6 +776,7 @@ private:
 
     static constexpr double kCapPreMs = 5.0, kCapMaxMs = 750.0;
     std::vector<float> wetRing;
+    FxChain fx;
     std::array<Snapshot, 2> snaps;
     std::atomic<uint32_t> snapSeq { 0 };
     mutable std::mutex snapMutex;
@@ -731,7 +788,8 @@ private:
     uint64_t rng = 0x9E3779B97F4A7C15ull;
     int64_t blockStart = 0;
 public:
-    std::atomic<int> lastStep { -1 };   // sedicesimo dell'ultimo kick (test e sequencer nel display)
+    std::atomic<int> lastStep { -1 };
+    bool lastFill = false;   // test: l'ultimo kick ha usato il fill   // sedicesimo dell'ultimo kick (test e sequencer nel display)
     std::array<double, 4> lastBounceMs {};   // per i test e il display: dove sono stati messi i rimbalzi
     int lastBounceCount = 0;
 private:

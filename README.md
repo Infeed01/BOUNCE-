@@ -4,9 +4,13 @@ Il plugin del palleggio di INFEED: per ogni kick crea una copia del punch senza 
 
 **Interfaccia (Fase 3):** pagina web nel plugin (WebView, come FORGE KICK): schermo con kick e palleggio sulla griglia del progetto (trascinabile), sequencer a LED, manopole Blender in pannelli (Groove, Timing, Filter, Drive, Bounces, Output), artwork del cuore meccanico (Nano Banana 2) che batte a ogni kick riconosciuto, a tempo con i BPM del progetto (contrazione, tenuta, rilascio; animazione Kling a 60 fotogrammi), con la spiegazione del controllo sotto il mouse, logo INFEED, scintille piccole. Font: licenze OFL in ui/licenses.
 
+## Pagina FX
+
+Effetti solo sul palleggio (il kick resta intatto, latenza zero), tutti a tempo coi BPM: Reverse Swell, Echo, Gated Space. Mix 0 = spento.
+
 ## Display
 
-Mostra l'ultimo kick (grigio) con il suo palleggio (arancio) sulla griglia del progetto (BPM di Ableton): 1/64, 1/32, 1/16, 1/8 e terzine (blu tratteggiate). La linea arancio è dove cadrà il prossimo palleggio. Trascinandola si sposta: si aggancia alla griglia (a tempo: alla divisione più vicina), con Cmd si sposta libero, doppio clic azzera l'Offset.
+Mostra l'ultimo kick (grigio) con il suo palleggio (arancio), fermi, sulla griglia del progetto; a ogni nuovo kick l'immagine cambia con una dissolvenza e una linea scorre in tempo reale. Griglia (BPM di Ableton): 1/64, 1/32, 1/16, 1/8 e terzine (blu tratteggiate). La linea arancio è dove cadrà il prossimo palleggio. Trascinandola si sposta: si aggancia alla griglia (a tempo: alla divisione più vicina), con Cmd si sposta libero, doppio clic azzera l'Offset.
 
 ## Garanzie
 
@@ -23,6 +27,9 @@ Mostra l'ultimo kick (grigio) con il suo palleggio (arancio) sulla griglia del p
 - **Metal Heart**: Driven Metal Lock sulla tonalità, passa-banda risonante: sporco ma intonato.
 - **Formant Ghost**: filtro formante che segue il colpo, una vocale fantasma.
 - **Triplet Drop**: un'ottava sotto, in terzina di 1/8.
+- **Reverse Rush**: il Classic con un riverbero al contrario che risucchia verso il kick dopo (pagina FX).
+- **Dub Drop**: eco dub a 1/8 puntato, ogni ripetizione più scura e un'ottava sotto (pagina FX).
+- **Gated Room**: palleggio passa-banda in una stanza che si chiude secca prima del kick (pagina FX).
 - **Hat Ghost** (hi-hat): nota fantasma a 1/32 dietro ogni hat, passa-alto arioso.
 - **Hat Roll** (hi-hat): rullata trap, 4 rimbalzi a 1/32 che salgono di un semitono.
 - **Hat Shuffle** (hi-hat): eco a 1/16 in swing, passa-banda metallico, un po' umano.
@@ -64,7 +71,12 @@ Ogni preset parte dai valori di default e cambia solo quello che lo distingue.
 | Tail Shape | Forma del volume del palleggio: 0% = piatto come una clip tagliata, più alto = sfuma prima |
 | Humanize | Spostamento casuale del timing, ±ms |
 | BOUNCE Macro | 50% neutra; sopra = più rimbalzi, più forte, filtro più aperto; sotto = il contrario |
-| Steps (16) | Sequencer sui sedicesimi della battuta: clic acceso/spento, trascina = probabilità. Con il trasporto fermo suona sempre |
+| Steps (16) | Sequencer sui sedicesimi della battuta. Clic = tipo di passo (OFF, B Bounce, 2X Double, 8VB Octave, G Ghost, R Roll; clic destro indietro), trascina = Chance. Con il trasporto fermo suona sempre un palleggio normale |
+| Pattern | Pattern pronti per i 16 passi (Straight, INFEED Drive, Half Time, Ghost Gallop, Rolling, Octave Swap, Sparse 60%, Hat Groove, Chaos, Clear) |
+| Fill / Fill Type | Ogni 2, 4 o 8 battute l'ultimo quarto suona il Fill Type su tutti i passi |
+| Reverse (Mix, Size) | Pagina FX. Riverbero del palleggio al contrario, che finisce esattamente su un kick |
+| Echo (Mix, Time, Feedback, Tone, Pitch) | Pagina FX. Ping-pong a tempo; ogni ripetizione passa da Tone (passa basso, sotto 150 Hz sempre tagliato) e Pitch |
+| Space (Mix, Size, Gate) | Pagina FX. Riverbero che si apre col palleggio e si chiude prima del kick dopo; Gate = quanto resta aperto |
 
 ## Test
 

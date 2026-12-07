@@ -6,6 +6,24 @@
 
 using namespace juce;
 
+const StringArray& BounceProcessor::echoNames()
+{
+    static const StringArray n { "1/16", "1/8T", "1/8", "1/8D", "1/4", "1/4D" };
+    return n;
+}
+
+double BounceProcessor::echoBeats (int i)
+{
+    static const double b[] = { 0.25, 1.0 / 3, 0.5, 0.75, 1.0, 1.5 };
+    return b[jlimit (0, 5, i)];
+}
+
+const StringArray& BounceProcessor::stepTypeNames()
+{
+    static const StringArray n { "Off", "Bounce", "Double", "Octave", "Ghost", "Roll" };
+    return n;
+}
+
 const StringArray& BounceProcessor::syncNames()
 {
     static const StringArray n { "1/64", "1/32T", "1/32", "1/16T", "1/32D", "1/16", "1/8T", "1/16D", "1/8" };
@@ -75,8 +93,23 @@ AudioProcessorValueTreeState::ParameterLayout BounceProcessor::createLayout()
     p.push_back (std::make_unique<F> (ParameterID { "humanize", 1 }, "Humanize", NormalisableRange<float> (0.0f, 10.0f, 0.1f), 0.0f, ms));
     p.push_back (std::make_unique<F> (ParameterID { "variation", 1 }, "Variation", NormalisableRange<float> (0.0f, 100.0f, 0.1f), 30.0f, pct));
     p.push_back (std::make_unique<F> (ParameterID { "macro", 1 }, "BOUNCE Macro", NormalisableRange<float> (0.0f, 100.0f, 0.1f), 50.0f, pct));
+    // pagina FX: effetti sul solo palleggio (Mix 0 = spento)
+    p.push_back (std::make_unique<F> (ParameterID { "revMix", 1 }, "Reverse Mix", NormalisableRange<float> (0.0f, 100.0f, 0.1f), 0.0f, pct));
+    p.push_back (std::make_unique<F> (ParameterID { "revSize", 1 }, "Reverse Size", NormalisableRange<float> (0.0f, 100.0f, 0.1f), 50.0f, pct));
+    p.push_back (std::make_unique<F> (ParameterID { "echoMix", 1 }, "Echo Mix", NormalisableRange<float> (0.0f, 100.0f, 0.1f), 0.0f, pct));
+    p.push_back (std::make_unique<AudioParameterChoice> (ParameterID { "echoTime", 1 }, "Echo Time", echoNames(), 2));
+    p.push_back (std::make_unique<F> (ParameterID { "echoFeedback", 1 }, "Echo Feedback", NormalisableRange<float> (0.0f, 90.0f, 0.1f), 45.0f, pct));
+    p.push_back (std::make_unique<F> (ParameterID { "echoTone", 1 }, "Echo Tone", skewed (300.0f, 18000.0f, 2500.0f), 4000.0f, hz));
+    p.push_back (std::make_unique<F> (ParameterID { "echoPitch", 1 }, "Echo Pitch", NormalisableRange<float> (-12.0f, 12.0f, 1.0f), 0.0f, st));
+    p.push_back (std::make_unique<F> (ParameterID { "spaceMix", 1 }, "Space Mix", NormalisableRange<float> (0.0f, 100.0f, 0.1f), 0.0f, pct));
+    p.push_back (std::make_unique<F> (ParameterID { "spaceSize", 1 }, "Space Size", NormalisableRange<float> (0.0f, 100.0f, 0.1f), 40.0f, pct));
+    p.push_back (std::make_unique<F> (ParameterID { "spaceGate", 1 }, "Space Gate", NormalisableRange<float> (0.0f, 100.0f, 0.1f), 70.0f, pct));
     for (int i = 1; i <= 16; ++i)
-        p.push_back (std::make_unique<F> (ParameterID { "step" + String (i), 1 }, "Step " + String (i), NormalisableRange<float> (0.0f, 100.0f, 1.0f), 100.0f, pct));
+        p.push_back (std::make_unique<F> (ParameterID { "step" + String (i), 1 }, "Chance " + String (i), NormalisableRange<float> (0.0f, 100.0f, 1.0f), 100.0f, pct));
+    for (int i = 1; i <= 16; ++i)
+        p.push_back (std::make_unique<AudioParameterChoice> (ParameterID { "type" + String (i), 1 }, "Type " + String (i), stepTypeNames(), 1));
+    p.push_back (std::make_unique<AudioParameterChoice> (ParameterID { "fill", 1 }, "Fill", StringArray { "Off", "2 Bars", "4 Bars", "8 Bars" }, 0));
+    p.push_back (std::make_unique<AudioParameterChoice> (ParameterID { "fillType", 1 }, "Fill Type", StringArray { "Double", "Octave", "Ghost", "Roll" }, 3));
 
     return { p.begin(), p.end() };
 }
@@ -87,6 +120,7 @@ BounceProcessor::BounceProcessor()
       apvts (*this, nullptr, "BOUNCE", createLayout())
 {
     for (int i = 0; i < 16; ++i) stepParams[(size_t) i] = apvts.getRawParameterValue ("step" + String (i + 1));
+    for (int i = 0; i < 16; ++i) typeParams[(size_t) i] = apvts.getRawParameterValue ("type" + String (i + 1));
     for (auto* prm : getParameters())
         if (auto* r = dynamic_cast<RangedAudioParameter*> (prm)) cacheNames.push_back (r->paramID.toStdString());
     for (auto& n : cacheNames) cache.emplace_back (n.c_str(), apvts.getRawParameterValue (n));
@@ -119,13 +153,14 @@ void BounceProcessor::processBlock (AudioBuffer<float>& buffer, MidiBuffer&)
     for (int c = getTotalNumInputChannels(); c < getTotalNumOutputChannels(); ++c) buffer.clear (c, 0, buffer.getNumSamples());
 
     bool ppqValid = false;
-    double ppqNow = 0.0, ppqBar = 0.0;
+    double ppqNow = 0.0, ppqBar = 0.0, barLenQ = 4.0;
     if (auto* ph = getPlayHead())
         if (auto pos = ph->getPosition())
         {
             if (auto bpm = pos->getBpm()) lastBpm = *bpm;
             if (auto ppq = pos->getPpqPosition(); ppq && pos->getIsPlaying()) { ppqValid = true; ppqNow = *ppq; }
             if (auto bar = pos->getPpqPositionOfLastBarStart()) ppqBar = *bar;
+            if (auto ts = pos->getTimeSignature(); ts && ts->numerator > 0 && ts->denominator > 0) barLenQ = ts->numerator * 4.0 / ts->denominator;
         }
     bpmForUi.store (lastBpm);
 
@@ -159,7 +194,21 @@ void BounceProcessor::processBlock (AudioBuffer<float>& buffer, MidiBuffer&)
     p.swing       = param ("swing") * 0.01f;
     p.humanizeMs  = param ("humanize");
     p.macro       = param ("macro") * 0.01f;
+    p.fx.revMix       = param ("revMix") * 0.01f;
+    p.fx.revSize      = param ("revSize") * 0.01f;
+    p.fx.echoMix      = param ("echoMix") * 0.01f;
+    p.fx.echoBeats    = (float) echoBeats ((int) param ("echoTime"));
+    p.fx.echoFeedback = param ("echoFeedback") * 0.01f;
+    p.fx.echoToneHz   = param ("echoTone");
+    p.fx.echoPitchSt  = param ("echoPitch");
+    p.fx.spaceMix     = param ("spaceMix") * 0.01f;
+    p.fx.spaceSize    = param ("spaceSize") * 0.01f;
+    p.fx.spaceGate    = param ("spaceGate") * 0.01f;
     for (int i = 0; i < 16; ++i) p.steps[(size_t) i] = stepParams[(size_t) i]->load() * 0.01f;
+    for (int i = 0; i < 16; ++i) p.types[(size_t) i] = (int) typeParams[(size_t) i]->load();
+    { static const int every[] = { 0, 2, 4, 8 }; p.fillEvery = every[juce::jlimit (0, 3, (int) param ("fill"))]; }
+    p.fillType    = (int) param ("fillType") + 2;   // Double, Octave, Ghost, Roll = StepType 2..5
+    p.barLenQ     = barLenQ;
     p.ppqValid    = ppqValid;
     p.ppqAtBlock  = ppqNow;
     p.ppqBarStart = ppqBar;
@@ -243,6 +292,18 @@ const std::vector<BounceProcessor::Preset>& BounceProcessor::factoryPresets()
         // un'ottava sotto, in terzina: rotola contro la cassa dritta (il sub resta pulito grazie al Low Cut)
         { "Triplet Drop",       { { "delaySync", 6 }, { "pitch", -12 }, { "length", 70 }, { "cutoff", 90 }, { "envAmount", 16 },
                                   { "envTime", 30 }, { "level", 8 }, { "tail", 20 }, { "variation", 35 } } },
+        // --- con la pagina FX
+        // il Classic con un riverbero al contrario che risucchia verso il kick dopo
+        { "Reverse Rush",       { { "delaySync", 8 }, { "length", 60 }, { "cutoff", 80 }, { "envAmount", 16 }, { "envTime", 25 },
+                                  { "level", 6 }, { "tail", 25 }, { "revMix", 55 }, { "revSize", 45 } } },
+        // eco dub a 1/8 puntato: ogni ripetizione più scura e un'ottava sotto
+        { "Dub Drop",           { { "delaySync", 8 }, { "length", 55 }, { "cutoff", 120 }, { "envAmount", 20 }, { "envTime", 20 },
+                                  { "level", 5 }, { "tail", 30 }, { "echoMix", 45 }, { "echoTime", 3 }, { "echoFeedback", 50 },
+                                  { "echoTone", 2200 }, { "echoPitch", -12 } } },
+        // stanza che si apre col palleggio e si chiude secca prima del kick, filtro passa-banda
+        { "Gated Room",         { { "delaySync", 8 }, { "length", 50 }, { "filterType", 1 }, { "slope", 0 }, { "cutoff", 300 },
+                                  { "envAmount", 22 }, { "envTime", 30 }, { "resonance", 30 }, { "level", 4 }, { "tail", 30 },
+                                  { "spaceMix", 60 }, { "spaceSize", 55 }, { "spaceGate", 85 } } },
         // --- hi-hat: Low Cut alto, sensibilità più alta (gli hat sono deboli), code corte, filtri in alto
         // la nota fantasma a 1/32 dietro ogni hat, ariosa
         { "Hat Ghost",          { { "delaySync", 2 }, { "length", 18 }, { "lowCut", 500 }, { "filterType", 2 }, { "slope", 0 },

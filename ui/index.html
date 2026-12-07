@@ -64,13 +64,17 @@ body{font:13px/1.3 Oswald,system-ui,sans-serif;color:var(--ink)}
 .scr{position:absolute;left:18px;top:86px;width:1190px;height:224px;border-radius:14px;padding:8px;background:linear-gradient(145deg,#3a3d42,#17181a);box-shadow:0 8px 20px #000,inset 0 1px 0 #555}
 .scr canvas{width:1174px;height:208px;border-radius:9px;display:block;background:#080404;box-shadow:inset 0 0 30px #000;cursor:ew-resize}
 .scr .tag{position:absolute;left:22px;bottom:-1px;font:11px "Share Tech Mono";color:#7a3a30}
-.pads{position:absolute;display:flex;gap:6px}
-.pad{position:relative;width:40px;height:54px;border-radius:5px;background:#120605;border:1px solid #000;box-shadow:inset 0 2px 6px #000;cursor:ns-resize;overflow:hidden}
-.pad.q{margin-left:8px}
-.pad i{position:absolute;left:3px;right:3px;bottom:3px;border-radius:3px;background:linear-gradient(#ff6a4a,#a3150c);box-shadow:0 0 10px rgba(255,43,28,.6)}
-.pad b{position:absolute;left:0;right:0;top:3px;text-align:center;font:10px "Share Tech Mono";color:#7a3a30;z-index:1}
-.pad em{position:absolute;left:0;right:0;bottom:4px;text-align:center;font:11px "Share Tech Mono";color:#fff;font-style:normal;z-index:1;text-shadow:0 1px 2px #000}
+.pads{position:absolute;display:flex;gap:5px}
+.pad{position:relative;width:36px;height:56px;border-radius:5px;background:#120605;border:1px solid #000;box-shadow:inset 0 2px 6px #000;cursor:pointer;overflow:hidden;touch-action:none;user-select:none}
+.pad.q{margin-left:6px}
+.pad i{position:absolute;inset:0;border-radius:4px;opacity:0}
+.pad b{position:absolute;left:0;right:0;top:3px;text-align:center;font:9px "Share Tech Mono";color:#7a3a30;z-index:1}
+.pad em{position:absolute;left:0;right:0;top:19px;text-align:center;font:600 13px Oswald;letter-spacing:.02em;font-style:normal;z-index:1;text-shadow:0 1px 3px #000}
+.pad u{position:absolute;left:4px;bottom:4px;height:3px;border-radius:2px;text-decoration:none;z-index:1}
+.pad s{position:absolute;left:0;right:0;bottom:9px;text-align:center;font:9px "Share Tech Mono";color:#d8b0a0;text-decoration:none;z-index:1}
 .pad.now{border-color:#ffd6c8;box-shadow:0 0 10px rgba(255,200,180,.6),inset 0 2px 6px #000}
+.pad.fz::after{content:"";position:absolute;inset:1px;border:1px dashed rgba(255,210,58,.7);border-radius:4px;pointer-events:none}
+.filltag{position:absolute;font:9px "Share Tech Mono";color:#ffd23a;letter-spacing:.1em}
 #artpanel{position:absolute;left:1220px;top:86px;width:240px;height:666px}
 #artpanel .frame{position:absolute;inset:0;border-radius:14px;padding:10px;background:linear-gradient(145deg,#3a3d42,#17181a);box-shadow:0 8px 20px #000,inset 0 1px 0 #555}
 #artpanel canvas{width:220px;height:620px;border-radius:8px;display:block;background:#000}
@@ -83,6 +87,15 @@ body{font:13px/1.3 Oswald,system-ui,sans-serif;color:var(--ink)}
 #tip b{display:block;font:600 12px Oswald;letter-spacing:.07em;text-transform:uppercase;color:#ff6a4a;margin-bottom:3px}
 .inlogo{position:absolute;left:20px;bottom:6px;width:74px;height:auto;pointer-events:none;filter:drop-shadow(0 2px 2px #000) drop-shadow(0 0 6px rgba(200,40,20,.25));opacity:.92}
 .foot{position:absolute;left:110px;bottom:14px;font:11px "Share Tech Mono";color:#6c6a65}
+.tabs{display:flex;gap:6px;margin-left:18px}
+.tabs .pill{height:32px;padding:0 16px;font-size:13px;letter-spacing:.12em}
+.tabs .pill.cur{color:#ffd6c8;box-shadow:0 0 0 1px #ff5a3a,0 0 12px rgba(255,60,30,.45),inset 0 1px 0 #555}
+#tabMain i{display:none}
+.plate .tagline{position:absolute;left:22px;right:22px;font:12px "Share Tech Mono";color:#8a5a50;line-height:1.35}
+.flow{position:absolute;left:22px;right:22px;top:46px;display:flex;align-items:center;gap:10px;font:13px "Share Tech Mono";color:#c06a50}
+.flow b{font-weight:400;padding:7px 12px;border-radius:5px;background:#120605;border:1px solid #000;color:#7a3a30;box-shadow:inset 0 2px 6px #000}
+.flow b.on{color:#ffb39f;text-shadow:0 0 6px rgba(255,60,30,.8);border-color:#5a2a22}
+.flow i{font-style:normal;color:#5a2a22}
 #loading{position:absolute;inset:0;display:grid;place-items:center;font:14px "Share Tech Mono";color:#7a3a30;z-index:30;background:#121314}
 </style>
 </head>
@@ -92,6 +105,7 @@ body{font:13px/1.3 Oswald,system-ui,sans-serif;color:var(--ink)}
 <div id="artpanel"><div class="frame"><canvas id="artpc" width="440" height="1240"></canvas></div><div class="lab" id="artlab">ART · BOUNCE</div></div>
 <div class="top">
   <div class="title">BOUNCE</div><div class="ver" id="ver">by INFEED</div>
+  <div class="tabs"><button class="pill cur" id="tabMain" data-help="The bounce: groove, timing, filter, drive, bounces."><i></i>Main</button><button class="pill" id="tabFx" data-help="Effects on the bounce only (the kick stays clean): Reverse Swell, Echo, Gated Space. The light is on when any of them is in use."><i></i>FX</button></div>
   <div class="grow"></div>
   <div class="nixie" data-help="Tempo of your project. The grid on the screen and the Delay in Sync follow it."><span class="small">BPM</span><b id="bpm">---</b></div>
   <div class="nixie" data-help="Lights up on every kick BOUNCE detects."><span class="small">HIT</span><i class="led" id="ledHit"></i></div>
@@ -126,7 +140,7 @@ function setVal(id,v){const p=PR[id];if(!p)return;setN(id,toN(p,v))}
 function refresh(id){for(const u of ups)u(id)}
 
 // ================= testi =================
-const LABEL={delayMs:"Delay ms",offset:"Offset",length:"Length",tail:"Tail",lowCut:"Low cut",cutoff:"Cutoff",envAmount:"Env amount",envTime:"Env time",
+const LABEL={revMix:"Mix",revSize:"Size",echoMix:"Mix",echoTime:"Time",echoFeedback:"Feedback",echoTone:"Tone",echoPitch:"Pitch",spaceMix:"Mix",spaceSize:"Size",spaceGate:"Gate",fill:"Fill",fillType:"Fill type",pattern:"Pattern",delayMs:"Delay ms",offset:"Offset",length:"Length",tail:"Tail",lowCut:"Low cut",cutoff:"Cutoff",envAmount:"Env amount",envTime:"Env time",
  resonance:"Resonance",drive:"Drive",character:"Character",bounces:"Bounces",decay:"Decay",ball:"Ball curve",pitch:"Pitch",pitchStep:"Pitch step",
  swing:"Swing",humanize:"Humanize",variation:"Variation",sensitivity:"Sensitivity",level:"Level",macro:"BOUNCE",preset:"Preset",display:"Screen",steps:"Steps"};
 const PRESET_INFO={
@@ -137,10 +151,13 @@ const PRESET_INFO={
  "Metal Heart":"Driven Metal Lock tuned to the Key, resonant Band Pass: dirty but in tune.",
  "Formant Ghost":"Formant filter following the hit: a ghost vowel after the kick.",
  "Triplet Drop":"One octave down on the 1/8 triplet: rolls against the straight kick.",
+ "Reverse Rush":"The Classic plus a reverse reverb that sucks into the next kick (FX page).",
+ "Dub Drop":"Dub echo on the dotted 1/8: every repeat darker and an octave lower (FX page).",
+ "Gated Room":"Band-pass bounce in a room that opens with it and slams shut before the next kick (FX page).",
  "Hat Ghost":"For hi-hats: a ghost note 1/32 behind each hat, airy High Pass.",
  "Hat Roll":"For hi-hats: a trap roll, 4 bounces at 1/32 rising a semitone each.",
  "Hat Shuffle":"For hi-hats: a swung 1/16 echo through a metallic Band Pass, slightly human."};
-const PRESET_HELP="Factory presets: 7 for kicks, 3 for hi-hats (the HAT ones: put BOUNCE on the hat track). Click the name for the list. ";
+const PRESET_HELP="Factory presets: 10 for kicks (the last 3 use the FX page), 3 for hi-hats (the HAT ones: put BOUNCE on the hat track). Click the name for the list. ";
 function presetHelp(){HELP.preset=PRESET_HELP+"Now: "+(PRESET_INFO[PRESETS[program]]||"")}
 const HELP={
  sync:"On: the bounce follows the project tempo (Delay). Off: you set the distance in milliseconds (Delay ms).",
@@ -174,7 +191,7 @@ const HELP={
  humanize:"Random timing shift of a few ms on every bounce, so the loop never sounds exactly the same.",
  variation:"Tiny random changes on every hit (pitch, level, tone), so the bounce never sounds copy-pasted. 0% = every bounce identical.",
  macro:"One knob for the whole bounce. 50% = your settings as they are. Up = more bounces, louder, brighter. Down = fewer, quieter, darker. Good for live.",
- steps:"The 16 steps are the 16th notes of the bar. Lit = kicks on that 16th get a bounce. Click to turn a step on/off, drag up/down to set its chance (50% = sometimes). Framed = step playing now. With the transport stopped every kick gets a bounce.",
+ revMix:"Reverse Swell amount. A reverb of the bounce played backwards, timed to end exactly on a kick: it swells into the hit. 0 = off.", revSize:"How long and dense the reverse swell is. Low = a short suck-in right before the kick; high = a longer, washier rise.", echoMix:"Echo amount. A tempo-synced ping-pong delay on the bounce only (the kick stays clean). 0 = off.", echoTime:"Echo time, locked to the project BPM.", echoFeedback:"How many repeats. Every repeat goes through the Tone filter and the Pitch shift again.", echoTone:"Low-pass on the repeats: lower = each repeat gets darker. Below 150 Hz is always cut, so the sub stays clean.", echoPitch:"Pitch shift per repeat, in semitones. -12 = every repeat drops an octave.", spaceMix:"Gated Space amount. A reverb that opens with the bounce and slams shut before the next kick. 0 = off.", spaceSize:"Room size of the Gated Space reverb.", spaceGate:"How long the space stays open, as a share of the gap between the bounce and the next kick. 100% = it closes right before the kick.", steps:"The 16 steps are the 16th notes of the bar; each one decides what a kick landing there does. Click a step to change its type: OFF (no bounce), B = Bounce, 2X = Double (an extra hit halfway), 8VB = Octave down, G = Ghost (quiet, short, dark), R = Roll (4 fast hits). Right-click goes back. Drag up/down to set its Chance (how often it plays). White frame = step playing now. With the transport stopped every kick gets a normal bounce.",fill:"Fill: every 2, 4 or 8 bars, the last beat of the bar plays the Fill Type on every step, ignoring the pattern and the chances. A built-in variation so the loop breathes.",fillType:"What the fill plays: Double, Octave down, Ghost or Roll.",pattern:"Ready-made patterns for the 16 steps. Pick one, then tweak single steps. HAT GROOVE is made for hi-hats.",
  display:"Last kick (grey) with its bounce (red) on the grid of your project. Drag to move the bounce: it snaps to the grid (in Sync it picks the nearest note value). Cmd = free, double-click = Offset 0. Numbered lines = the other bounces.",
  preset:""};
 
@@ -183,8 +200,12 @@ const BI=new Set(["offset","pitch","pitchStep"]);
 const knobs=[];
 const KS=new Image();KS.src="knob.webp";KS.onload=()=>knobs.forEach(drawKnob);
 const FR=128,FC=16,FS=192;
+let curBuildPage="main",page="main";
+function setPage(pg){page=pg;document.querySelectorAll("#plates .plate").forEach(d=>{d.style.display=(d.dataset.page===pg||d.dataset.page==="both")?"":"none"});
+ document.getElementById("tabMain").classList.toggle("cur",pg==="main");document.getElementById("tabFx").classList.toggle("cur",pg==="fx");hideTip()}
+function fxInUse(){return V("revMix")>0||V("echoMix")>0||V("spaceMix")>0}
 function plate(x,y,w,h,title,art){const d=document.createElement("div");d.className="plate";Object.assign(d.style,{left:x+"px",top:y+"px",width:w+"px",height:h+"px"});
- d.innerHTML=`<h3>${title}</h3><i class="rv" style="left:8px"></i><i class="rv" style="right:8px"></i>`;d.dataset.art=art;document.getElementById("plates").appendChild(d);return d}
+ d.innerHTML=`<h3>${title}</h3><i class="rv" style="left:8px"></i><i class="rv" style="right:8px"></i>`;d.dataset.art=art;d.dataset.page=curBuildPage;document.getElementById("plates").appendChild(d);return d}
 function knob(parent,id,x,y){const p=PR[id];if(!p)return;const k=document.createElement("div");k.className="knob";k.dataset.pid=id;k.style.left=x+"px";k.style.top=y+"px";
  k.innerHTML=`<div class="small">${LABEL[id]||p.name}</div><canvas width="156" height="156" aria-label="${LABEL[id]||p.name}"></canvas><div class="v"></div>`;parent.appendChild(k);
  const c=k.querySelector("canvas"),vEl=k.querySelector(".v");const o={id,c,vEl,glow:0};knobs.push(o);
@@ -211,8 +232,8 @@ function drawKnob(o){const g=o.c.getContext("2d"),W=156,cx=78,cy=78,p=PR[o.id];g
  g.save();g.shadowColor="rgba(255,50,25,.95)";g.shadowBlur=10+o.glow*14;
  const gr=g.createLinearGradient(0,0,W,0);gr.addColorStop(0,"#ff2b1c");gr.addColorStop(1,"#ff8a2a");g.strokeStyle=gr;g.lineWidth=5;
  if(Math.abs(ang-from)>0.01){g.beginPath();g.arc(cx,cy,R,Math.min(from,ang),Math.max(from,ang));g.stroke()}g.restore();
- const sg=g.createRadialGradient(cx+4,cy+10,18,cx+4,cy+10,64);sg.addColorStop(0,"rgba(0,0,0,.55)");sg.addColorStop(1,"rgba(0,0,0,0)");g.fillStyle=sg;g.beginPath();g.arc(cx+4,cy+10,64,0,7);g.fill();
- if(KS.complete&&KS.naturalWidth){const f=Math.round(n*(FR-1)),sx=(f%FC)*FS,sy=Math.floor(f/FC)*FS;g.drawImage(KS,sx,sy,FS,FS,cx-62,cy-62,124,124)}
+ const sg=g.createRadialGradient(cx+3,cy+15,16,cx+3,cy+15,60);sg.addColorStop(0,"rgba(0,0,0,.55)");sg.addColorStop(1,"rgba(0,0,0,0)");g.fillStyle=sg;g.beginPath();g.arc(cx+3,cy+15,60,0,7);g.fill();
+ if(KS.complete&&KS.naturalWidth){const deg=-135+n*270,f=Math.max(0,Math.min(FR-1,Math.round((deg+131.5)/262.5*(FR-1)))),sx=(f%FC)*FS,sy=Math.floor(f/FC)*FS;const k=124/FS;g.drawImage(KS,sx,sy,FS,FS,cx-95.2*k,cy-84.7*k,124,124)}
  if(!o.vEl.querySelector("input"))o.vEl.textContent=p.text}
 
 // ================= selettori LCD, pulsanti, menu =================
@@ -252,28 +273,62 @@ function pill(parent,x,y,id,text,on){const b=document.createElement("button");b.
  b.onclick=()=>{const p=PR[id];if(p.type==="choice")setIdx(id,IX(id)+1);else setBool(id,!ON(id))};
  ups.push(ch=>{if(ch===id||ch==="*")b.classList.toggle("on",isOn())});b.classList.toggle("on",isOn());return b}
 
+// ================= sequencer: tipi di passo e pattern =================
+const STYPES=[{g:"OFF",c:"#3a1a16"},{g:"B",c:"#ff4a2a"},{g:"2X",c:"#ff9a2a"},{g:"8VB",c:"#ff3a8a"},{g:"G",c:"#b08070"},{g:"R",c:"#ffd23a"}];
+let kbAlt=false;document.addEventListener("keydown",e=>{kbAlt=e.altKey});document.addEventListener("keyup",e=>{kbAlt=e.altKey});
+const P_=(t,c)=>({t,c:c||Array(16).fill(100)});
+const PATTERNS=[
+ {n:"STRAIGHT",...P_([1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1])},
+ {n:"INFEED DRIVE",...P_([1,1,1,1,1,1,1,1,2,1,1,1,3,1,1,1])},
+ {n:"HALF TIME",...P_([1,1,1,1,0,1,1,1,1,1,1,1,0,1,1,1])},
+ {n:"GHOST GALLOP",...P_([1,4,4,4,4,4,4,4,1,4,4,4,2,4,4,4])},
+ {n:"ROLLING",...P_([4,4,4,4,4,4,4,4,4,4,4,4,5,5,5,5])},
+ {n:"OCTAVE SWAP",...P_([1,1,1,1,3,3,3,3,1,1,1,1,3,3,3,3])},
+ {n:"SPARSE 60%",...P_(Array(16).fill(1),Array(16).fill(60))},
+ {n:"HAT GROOVE",...P_([1,4,4,1,4,1,4,4,1,4,4,1,4,4,5,4],[100,70,50,100,60,100,50,70,100,70,50,100,60,80,100,60])},
+ {n:"CHAOS",chaos:true},
+ {n:"CLEAR",...P_(Array(16).fill(0))}];
+function applyPattern(p){const t=p.chaos?Array.from({length:16},()=>1+Math.floor(Math.random()*5)):p.t,c=p.chaos?Array.from({length:16},()=>50+Math.round(Math.random()*50)):p.c;
+ for(let i=0;i<16;i++){setIdx("type"+(i+1),t[i]);gesture("step"+(i+1),()=>setVal("step"+(i+1),c[i]));PR["step"+(i+1)].v=c[i]}
+ for(let i=0;i<16;i++)drawPad(i)}
+
 // ================= layout =================
 function build(init){
  for(const p of init.params)PR[p.id]=Object.assign({},p);
  SYNC=init.syncBeats||[];PRESETS=init.presets||[];program=init.program||0;
  document.getElementById("ver").textContent="v"+init.version+" · by INFEED";
  document.getElementById("plates").innerHTML="";knobs.length=0;ups.length=0;
- // GROOVE: sequencer + timing umano
+ // GROOVE: sequencer a tipi di passo + chance, fill, pattern pronti
  const G=plate(18,318,1190,118,"Groove","5");
- const pads=document.createElement("div");pads.className="pads";pads.dataset.pid="steps";Object.assign(pads.style,{left:"22px",top:"40px"});G.appendChild(pads);
+ const pads=document.createElement("div");pads.className="pads";pads.dataset.pid="steps";Object.assign(pads.style,{left:"20px",top:"40px"});G.appendChild(pads);
  const padEls=[];
- for(let i=0;i<16;i++){const d=document.createElement("div");d.className="pad"+(i%4===0&&i?" q":"");d.innerHTML=`<b>${i+1}</b><i></i><em></em>`;pads.appendChild(d);padEls.push(d);
-  const id="step"+(i+1);let sy=0,sv=0,moved=false;
-  d.addEventListener("pointerdown",e=>{d.setPointerCapture(e.pointerId);sy=e.clientY;sv=V(id);moved=false;dragId=id;send({t:"begin",id})});
+ for(let i=0;i<16;i++){const d=document.createElement("div");d.className="pad"+(i%4===0&&i?" q":"");d.innerHTML=`<i></i><b>${i+1}</b><em></em><s></s><u></u>`;pads.appendChild(d);padEls.push(d);
+  const id="step"+(i+1),tid="type"+(i+1);let sy=0,sv=0,moved=false,btn=0;
+  d.addEventListener("contextmenu",e=>e.preventDefault());
+  d.addEventListener("pointerdown",e=>{d.setPointerCapture(e.pointerId);btn=e.button;sy=e.clientY;sv=V(id);moved=false;dragId=id;send({t:"begin",id})});
   d.addEventListener("pointermove",e=>{if(!d.hasPointerCapture(e.pointerId))return;const dy=(sy-e.clientY)/scale;if(Math.abs(dy)>3)moved=true;if(!moved)return;
-   const v=Math.max(0,Math.min(100,Math.round(sv+dy*1.6)));PR[id].v=v;setVal(id,v);drawPad(i)});
-  const end=()=>{if(dragId!==id)return;if(!moved){const v=sv>0?0:100;PR[id].v=v;setVal(id,v)}send({t:"end",id});dragId=null;drawPad(i)};
+   const v=Math.max(0,Math.min(100,Math.round(sv+dy*1.4)));PR[id].v=v;setVal(id,v);drawPad(i)});
+  const end=()=>{if(dragId!==id)return;send({t:"end",id});dragId=null;
+   if(!moved){const n=STYPES.length,t=(IX(tid)+((btn===2||kbAlt)?n-1:1))%n;setIdx(tid,t)}drawPad(i)};
   d.addEventListener("pointerup",end);d.addEventListener("pointercancel",end);
-  ups.push(ch=>{if(ch===id||ch==="*")drawPad(i)})}
- window.drawPad=i=>{const v=V("step"+(i+1)),d=padEls[i];d.querySelector("i").style.height=Math.max(0,v)*0.46+"px";d.querySelector("i").style.opacity=v>0?0.35+0.65*v/100:0;
-  d.querySelector("em").textContent=v>0&&v<100?Math.round(v)+"%":"";d.classList.toggle("now",i===curStep)};
+  ups.push(ch=>{if(ch===id||ch===tid||ch==="*")drawPad(i)})}
+ const fillTag=document.createElement("div");fillTag.className="filltag";fillTag.textContent="FILL";G.appendChild(fillTag);
+ window.drawPad=i=>{const d=padEls[i],t=IX("type"+(i+1)),ch=V("step"+(i+1)),st=STYPES[t]||STYPES[1],on=t>0;
+  const bg=d.querySelector("i");bg.style.background=`linear-gradient(${st.c}cc,${st.c}33)`;bg.style.opacity=on?0.25+0.6*ch/100:0;
+  const em=d.querySelector("em");em.textContent=st.g;em.style.color=on?"#fff":"#5a2a22";d.querySelector("b").style.color=on?"rgba(255,235,225,.7)":"#7a3a30";
+  d.querySelector("s").textContent=on&&ch<100?Math.round(ch)+"%":"";
+  const u=d.querySelector("u");u.style.width=(on?Math.max(2,ch/100*26):0)+"px";u.style.background=st.c;u.style.boxShadow=`0 0 6px ${st.c}`;
+  const fz=IX("fill")>0&&i>=12;d.classList.toggle("fz",fz);if(i===12){fillTag.style.display=IX("fill")>0?"block":"none";fillTag.style.left=(d.offsetLeft+20)+"px";fillTag.style.top="28px"}
+  d.classList.toggle("now",i===curStep)};
  for(let i=0;i<16;i++)drawPad(i);
- [["swing",800],["humanize",896],["variation",992],["sensitivity",1088]].forEach(([id,x])=>knob(G,id,x,10));
+ ups.push(ch=>{if(ch==="fill"||ch==="*")for(let i=12;i<16;i++)drawPad(i)});
+ // pattern pronti
+ const pd=document.createElement("div");pd.className="sel";pd.dataset.pid="pattern";Object.assign(pd.style,{left:"712px",top:"40px"});
+ pd.innerHTML=`<div class="lcdl" style="top:-13px;left:2px">Pattern</div><div class="lcd" style="min-width:168px;width:168px"><span class="dd">CHOOSE…</span></div>`;G.appendChild(pd);
+ const pdl=pd.querySelector(".lcd"),pds=pd.querySelector("span");
+ pds.onclick=()=>openDD(pdl,PATTERNS.map(p=>p.n),-1,k=>{applyPattern(PATTERNS[k]);pds.textContent=PATTERNS[k].n});
+ lcdSel(G,712,88,78,"fill","Fill");lcdSel(G,802,88,78,"fillType","Fill type");
+ [["swing",896],["humanize",992],["variation",1088]].forEach(([id,x])=>knob(G,id,x,10));
  // TIMING
  const T=plate(18,444,572,150,"Timing","1");
  pill(T,22,40,"sync","Sync");lcdSel(T,22,98,150,"delaySync","Delay");
@@ -291,7 +346,27 @@ function build(init){
  [["bounces",14],["decay",110],["ball",206],["pitch",302],["pitchStep",398]].forEach(([id,x])=>knob(B,id,x,30));
  // OUTPUT
  const O=plate(934,602,274,150,"Output","6");
- [["level",30],["macro",146]].forEach(([id,x])=>knob(O,id,x,30));
+ [["level",4],["macro",90],["sensitivity",176]].forEach(([id,x])=>knob(O,id,x,30));
+ O.dataset.page="both";
+ // ===== pagina FX: effetti solo sul palleggio
+ curBuildPage="fx";
+ const R=plate(18,318,330,276,"Reverse swell","2");
+ R.insertAdjacentHTML("beforeend",'<div class="tagline" style="top:44px">The bounce\'s reverb, played backwards: it swells into the next kick and ends right on it.</div>');
+ [["revMix",50],["revSize",184]].forEach(([id,x])=>knob(R,id,x,120));
+ const E=plate(356,318,500,276,"Echo","4");
+ E.insertAdjacentHTML("beforeend",'<div class="tagline" style="top:44px">Ping-pong delay locked to the BPM. Every repeat gets darker (Tone) and can drop in pitch.</div>');
+ [["echoMix",14],["echoFeedback",106],["echoTone",198],["echoPitch",290]].forEach(([id,x])=>knob(E,id,x,120));
+ lcdSel(E,398,150,82,"echoTime","Time");
+ const S=plate(864,318,344,276,"Gated space","3");
+ S.insertAdjacentHTML("beforeend",'<div class="tagline" style="top:44px">A room that opens with the bounce and slams shut before the next kick.</div>');
+ [["spaceMix",18],["spaceSize",124],["spaceGate",230]].forEach(([id,x])=>knob(S,id,x,120));
+ const FL=plate(18,602,908,150,"Signal flow","1");
+ FL.insertAdjacentHTML("beforeend",'<div class="flow"><b class="on">KICK</b><i>──── dry, untouched ────▶</i><b class="on">OUT</b></div><div class="flow" style="top:92px"><b class="on">BOUNCE</b><i>─▶</i><b id="flR">REVERSE</b><b id="flE">ECHO</b><b id="flS">SPACE</b><i>─▶ added to the bounce ─▶</i><b class="on">OUT</b></div>');
+ const flow=()=>{[["flR","revMix"],["flE","echoMix"],["flS","spaceMix"]].forEach(([e,id])=>document.getElementById(e).classList.toggle("on",V(id)>0));document.getElementById("tabFx").classList.toggle("on",fxInUse())};
+ ups.push(ch=>{if(ch==="*"||ch==="revMix"||ch==="echoMix"||ch==="spaceMix")flow()});
+ curBuildPage="main";
+ document.getElementById("tabMain").onclick=()=>{setPage("main");flow()};document.getElementById("tabFx").onclick=()=>{setPage("fx");flow()};
+ setPage(page);flow();
  // pulsanti in alto
  const so=document.getElementById("solo");so.onclick=()=>setBool("solo",!ON("solo"));
  ups.push(ch=>{if(ch==="solo"||ch==="*")so.classList.toggle("on",ON("solo"))});so.classList.toggle("on",ON("solo"));
@@ -306,12 +381,12 @@ function build(init){
 // ================= aggiornamenti dal plugin =================
 let hitE=0,bpmShown=false;
 function onTick(t){
- if(t.p)for(const id in t.p){const p=PR[id];if(!p)continue;const[n,v,text]=t.p[id];if(dragId===id&&p.type==="float")continue;p.n=n;p.v=v;p.text=text;refresh(id)}
+ if(t.p)for(const id in t.p){const p=PR[id];if(!p)continue;const[n,v,text]=t.p[id];p.v=v;p.text=text;if(!(dragId===id&&p.type==="float"))p.n=n;refresh(id)}   // mentre trascini: la posizione resta quella del mouse, il valore scritto segue il plugin
  if(t.bpm&&(t.bpm!==bpm||!bpmShown)){bpm=t.bpm;bpmShown=true;document.getElementById("bpm").textContent=bpm.toFixed(1)}
  if(t.step!==undefined&&t.step!==curStep){const old=curStep;curStep=t.step;if(window.drawPad){if(old>=0)drawPad(old);if(curStep>=0)drawPad(curStep)}}
  if(t.program!==undefined&&t.program!==program){program=t.program;document.getElementById("pName").textContent=(PRESETS[program]||"").toUpperCase();presetHelp()}
  if(t.hits!==undefined){if(hits>=0&&t.hits>hits){hitE=1;led(true);beatAt=performance.now()}hits=t.hits}
- if(t.snap){snap=t.snap;burstAt=1}
+ if(t.snap)newSnap(t.snap)
  drawScreen()}
 let ledT=0;function led(on){const l=document.getElementById("ledHit");l.classList.add("on");clearTimeout(ledT);ledT=setTimeout(()=>l.classList.remove("on"),90)}
 
@@ -321,11 +396,33 @@ const PX0=46,PX1=SW-14,PY0=30,PY1=SH-22;
 function delayNow(){const sync=ON("sync");const base=sync?(SYNC[IX("delaySync")]||0.5)*60000/Math.max(30,Math.min(400,bpm)):V("delayMs");return Math.max(8,base+V("offset"))}
 function bounceTimes(){const t0=delayNow(),r=1-0.6*V("ball")/100,nb=Math.max(1,Math.min(4,IX("bounces")+Math.round((V("macro")/100-0.5)*4)));
  const out=[];let t=0,sp=t0;for(let j=0;j<nb;j++){t+=sp;sp*=r;out.push(t)}return out}
-let frozenView=0;   // durante il trascinamento la scala resta ferma
-function viewMs(){if(frozenView)return frozenView;const b=bounceTimes();return Math.max(120,Math.min(700,b[b.length-1]+V("length")+70))}
+let frozenView=0,viewCur=0;   // durante il trascinamento la scala resta ferma; altrimenti scivola verso la nuova
+function viewTarget(){const b=bounceTimes();return Math.max(120,Math.min(700,b[b.length-1]+V("length")+70))}
+function viewMs(){if(frozenView)return frozenView;return viewCur||viewTarget()}
 const msToX=ms=>PX0+(ms+PRE)/(viewMs()+PRE)*(PX1-PX0), xToMs=x=>(x-PX0)/(PX1-PX0)*(viewMs()+PRE)-PRE;
 function frac(k){let n=k,d=64;while(n%2===0&&d>1){n/=2;d/=2}return n+"/"+d}
-function drawScreen(){const g=sg;g.setTransform(2,0,0,2,0,0);g.clearRect(0,0,SW,SH);
+// ultimo colpo fermo sullo schermo: inviluppi calcolati una volta per colpo, dissolvenza al colpo successivo
+let cur=null,prev=null,fadeT0=0,sweepT0=0,rafOn=false;
+const FADE=220;
+function envOf(arr,nb){const top=new Float32Array(nb),bot=new Float32Array(nb);
+ for(let i=0;i<nb;i++){top[i]=arr[2*i+1];bot[i]=arr[2*i]}
+ const sm=(a,mx)=>{const o=new Float32Array(a.length);for(let i=0;i<a.length;i++){let acc=0,w=0;for(let k=-2;k<=2;k++){const j=i+k;if(j<0||j>=a.length)continue;const ww=3-Math.abs(k);acc+=(mx?Math.max(a[j],0):Math.min(a[j],0))*ww;w+=ww}o[i]=acc/w}return o};
+ // morbido ma senza perdere il picco: media pesata e poi il massimo con l'originale
+ const t2=sm(top,true),b2=sm(bot,false);for(let i=0;i<nb;i++){t2[i]=Math.max(t2[i],top[i]*0.9);b2[i]=Math.min(b2[i],bot[i]*0.9)}return{top:t2,bot:b2}}
+function newSnap(sn){if(!sn||!sn.in||!sn.in.length)return;const nb=sn.in.length/2;let pk=1e-6;for(const v of sn.in)pk=Math.max(pk,Math.abs(v));for(const v of sn.wet)pk=Math.max(pk,Math.abs(v));
+ prev=cur;cur={bin:sn.binMs,pre:sn.preMs,nb,pk,inE:envOf(sn.in,nb),wetE:envOf(sn.wet,nb)};snap=sn;fadeT0=performance.now();sweepT0=fadeT0;burstAt=1;drawScreen()}
+function waveShape(g,s,E,mid,half){const x0=Math.max(PX0,msToX(-s.pre)),x1=Math.min(PX1,msToX(s.nb*s.bin-s.pre));if(x1<=x0)return false;
+ const step=1.5,pts=[];for(let x=x0;x<=x1;x+=step){const i=(xToMs(x)+s.pre)/s.bin;const i0=Math.max(0,Math.min(s.nb-1,Math.floor(i))),i1=Math.min(s.nb-1,i0+1),fr=Math.max(0,Math.min(1,i-i0));
+  pts.push(x,E.top[i0]+(E.top[i1]-E.top[i0])*fr,E.bot[i0]+(E.bot[i1]-E.bot[i0])*fr)}
+ g.beginPath();g.moveTo(pts[0],mid);for(let k=0;k<pts.length;k+=3)g.lineTo(pts[k],mid-pts[k+1]*half);for(let k=pts.length-3;k>=0;k-=3)g.lineTo(pts[k],mid-pts[k+2]*half);g.closePath();return true}
+function drawSnap(g,s,alpha,mid){const half=(PY1-PY0)*0.45/s.pk;g.save();g.globalAlpha=alpha;
+ if(waveShape(g,s,s.inE,mid,half)){g.fillStyle="rgba(190,184,170,.42)";g.fill();g.strokeStyle="rgba(220,214,200,.35)";g.lineWidth=0.8;g.stroke()}
+ if(waveShape(g,s,s.wetE,mid,half)){g.shadowColor="rgba(255,60,30,.85)";g.shadowBlur=10;const gr=g.createLinearGradient(0,PY0,0,PY1);gr.addColorStop(0,"#ff8a3a");gr.addColorStop(.5,"#ff3a1e");gr.addColorStop(1,"#ff8a3a");g.fillStyle=gr;g.fill();g.shadowBlur=0;g.strokeStyle="rgba(255,180,140,.6)";g.lineWidth=0.8;g.stroke()}
+ g.restore()}
+function drawScreen(){if(!rafOn){rafOn=true;requestAnimationFrame(renderScreen)}}
+function renderScreen(now){rafOn=false;const g=sg;let again=false;
+ if(!frozenView){const tg=viewTarget();if(!viewCur)viewCur=tg;const d=tg-viewCur;if(Math.abs(d)>0.3){viewCur+=d*0.18;again=true}else viewCur=tg}
+g.setTransform(2,0,0,2,0,0);g.clearRect(0,0,SW,SH);
  const beat=60000/Math.max(30,Math.min(400,bpm)),vm=viewMs();
  // griglia del progetto
  g.font="11px 'Share Tech Mono'";g.textAlign="center";
@@ -335,14 +432,15 @@ function drawScreen(){const g=sg;g.setTransform(2,0,0,2,0,0);g.clearRect(0,0,SW,
  g.setLineDash([3,3]);for(let k=1;k*beat/12<=vm;k++){if(k%3===0)continue;const x=msToX(k*beat/12);g.strokeStyle=k%2===0?"rgba(255,170,90,.35)":"rgba(255,170,90,.18)";g.lineWidth=1;g.beginPath();g.moveTo(x,PY0);g.lineTo(x,PY1);g.stroke()}g.setLineDash([]);
  // inizio del kick
  g.strokeStyle="#cfc6b4";g.lineWidth=1.5;g.beginPath();g.moveTo(msToX(0),PY0);g.lineTo(msToX(0),PY1);g.stroke();
- // forme d'onda
- const mid=(PY0+PY1)/2;
- if(snap&&snap.in&&snap.in.length){let pk=1e-6;for(const v of snap.in)pk=Math.max(pk,Math.abs(v));const half=(PY1-PY0)*0.45/pk,bin=snap.binMs,nb=snap.in.length/2;
-  const wave=(arr,fill,glow)=>{g.save();if(glow){g.shadowColor="rgba(255,60,30,.9)";g.shadowBlur=8}g.fillStyle=fill;
-   for(let x=PX0;x<PX1;x++){const m0=xToMs(x),m1=xToMs(x+1);let i0=Math.floor((m0+snap.preMs)/bin),i1=Math.ceil((m1+snap.preMs)/bin);if(i1<=0||i0>=nb)continue;i0=Math.max(0,i0);i1=Math.min(nb-1,i1);
-    let lo=0,hi=0;for(let i=i0;i<=i1;i++){lo=Math.min(lo,arr[2*i]);hi=Math.max(hi,arr[2*i+1])}const h=(hi-lo)*half;if(h<0.6)continue;g.fillRect(x,mid-hi*half,1,h)}g.restore()};
-  wave(snap.in,"rgba(190,184,170,.55)",false);wave(snap.wet,"#ff4a2a",true)}
- else{g.fillStyle="#7a3a30";g.font="14px 'Share Tech Mono'";g.fillText("PLAY YOUR KICK: THE LAST HIT AND ITS BOUNCE SHOW UP HERE",(PX0+PX1)/2,mid)}
+ // forme d'onda: il colpo precedente sfuma, l'ultimo resta fermo
+ const mid=(PY0+PY1)/2,ft=Math.min(1,(now-fadeT0)/FADE);if(ft<1)again=true;
+ if(prev&&ft<1)drawSnap(g,prev,1-ft,mid);
+ if(cur)drawSnap(g,cur,ft,mid);
+ else{g.fillStyle="#7a3a30";g.font="14px 'Share Tech Mono'";g.textAlign="center";g.fillText("PLAY YOUR KICK: THE LAST HIT AND ITS BOUNCE SHOW UP HERE",(PX0+PX1)/2,mid)}
+ // linea di scorrimento: dopo ogni colpo percorre lo schermo in tempo reale, poi sparisce
+ if(cur){const el=now-sweepT0,vm2=viewMs();if(el<vm2+PRE+250){again=true;const x=msToX(Math.min(el,vm2)-PRE),a2=el<vm2?0.55:Math.max(0,0.55*(1-(el-vm2)/250));
+  g.save();const sg2=g.createLinearGradient(x-40,0,x,0);sg2.addColorStop(0,"rgba(255,90,58,0)");sg2.addColorStop(1,"rgba(255,90,58,"+(a2*0.35)+")");g.fillStyle=sg2;g.fillRect(x-40,PY0,40,PY1-PY0);
+  g.strokeStyle="rgba(255,150,110,"+a2+")";g.lineWidth=1;g.beginPath();g.moveTo(x,PY0);g.lineTo(x,PY1);g.stroke();g.restore()}}
  // dove cadranno i prossimi rimbalzi
  const bt=bounceTimes();
  for(let j=bt.length-1;j>=0;j--){const x=msToX(bt[j]);if(j===0){g.save();g.shadowColor="rgba(255,60,30,1)";g.shadowBlur=12;g.strokeStyle="#ff5a3a";g.lineWidth=2.5;g.beginPath();g.moveTo(x,PY0);g.lineTo(x,PY1);g.stroke();
@@ -354,7 +452,8 @@ function drawScreen(){const g=sg;g.setTransform(2,0,0,2,0,0);g.clearRect(0,0,SW,
  g.fillText("BOUNCE "+delayNow().toFixed(1)+" MS · "+where,PX0,18);g.shadowBlur=0;
  g.textAlign="right";g.font="11px 'Share Tech Mono'";g.fillStyle="#7a3a30";g.fillText("DRAG: SNAPS TO THE GRID · CMD = FREE · DOUBLE-CLICK = OFFSET 0",PX1,18);
  // linee di scansione
- g.fillStyle="rgba(0,0,0,.18)";for(let y=0;y<SH;y+=3)g.fillRect(0,y,SW,1)}
+ g.fillStyle="rgba(0,0,0,.18)";for(let y=0;y<SH;y+=3)g.fillRect(0,y,SW,1);
+ if(again)drawScreen()}
 // trascinamento del palleggio
 function applyDrag(ms,free){const beat=60000/Math.max(30,Math.min(400,bpm));
  if(ON("sync")){let best=0;for(let i=1;i<SYNC.length;i++)if(Math.abs(SYNC[i]*beat-ms)<Math.abs(SYNC[best]*beat-ms))best=i;

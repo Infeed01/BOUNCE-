@@ -165,7 +165,7 @@ int main()
         int missing = 0;
         for (auto* par : p.getParameters())
             if (auto* rp = dynamic_cast<juce::RangedAudioParameter*> (par))
-                if (! rp->paramID.startsWith ("step") && BounceEditor::helpFor (rp->paramID).isEmpty()) { ++missing; std::printf ("     manca la spiegazione: %s\n", rp->paramID.toRawUTF8()); }
+                if (! rp->paramID.startsWith ("step") && ! rp->paramID.startsWith ("type") && BounceEditor::helpFor (rp->paramID).isEmpty()) { ++missing; std::printf ("     manca la spiegazione: %s\n", rp->paramID.toRawUTF8()); }
         check (missing == 0 && BounceEditor::helpFor ("steps").isNotEmpty() && BounceEditor::helpFor ("display").isNotEmpty(), "spiegazione per ogni controllo");
         // immagine dell'editor per controllo visivo
         ed.setBounds (0, 0, ed.getWidth(), ed.getHeight());
@@ -212,7 +212,7 @@ int main()
         juce::DynamicObject::Ptr m = new juce::DynamicObject(); m->setProperty ("t", "set"); m->setProperty ("id", "length"); m->setProperty ("n", "abc");
         br.handle (juce::var (m.get()));
         check (std::abs (v (b, "length") - before) < 0.01f, "messaggio malformato ignorato");
-        check (std::abs (b.getTailLengthSeconds() - 3.1) < 0.01, "coda dichiarata 3.1 s");
+        check (std::abs (b.getTailLengthSeconds() - 8.0) < 0.01, "coda dichiarata 8 s (con gli FX)");
     }
     {
         // tutti i preset: suonano, niente NaN, niente picchi assurdi; quelli HAT rispondono a ogni hi-hat

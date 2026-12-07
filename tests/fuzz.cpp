@@ -32,6 +32,9 @@ int main()
                 p.driveType = (int) (u (rng) * 12); p.character = u (rng); p.slope24 = u (rng) > 0.5f; p.envFollow = u (rng) > 0.5f; p.variation = u (rng); p.filterType = (int) (u (rng) * 4); p.keyHz = 100 + u (rng) * 200;
                 p.bounces = 1 + (int) (u (rng) * 4); p.ball = u (rng); p.decayDb = -24 * u (rng); p.pitchSt = -12 + 24 * u (rng); p.pitchStepSt = -12 + 24 * u (rng);
                 p.swing = u (rng); p.humanizeMs = 10 * u (rng); p.macro = u (rng); p.ppqValid = u (rng) > 0.5f; p.ppqAtBlock = u (rng) * 64; p.bpm = 60 + u (rng) * 140;
+                for (auto& t : p.types) t = (int) (u (rng) * 6); p.fillEvery = (int) (u (rng) * 3) * 2; p.fillType = 2 + (int) (u (rng) * 4);
+                p.ppqBarStart = std::floor (p.ppqAtBlock / 4) * 4; p.barLenQ = u (rng) > 0.8f ? 3.0 : 4.0;
+                p.fx = { u (rng), u (rng), u (rng), 0.25f + u (rng) * 1.25f, u (rng) * 0.9f, 300 + u (rng) * 17000, -12 + 24 * u (rng), u (rng), u (rng), u (rng) };
                 for (auto& st : p.steps) st = u (rng);
                 e.setParams (p);
                 const int n = std::min<int> ((int) (L.size() - s0), (int) (u (rng) * 2048));   // anche blocchi da 0 campioni
