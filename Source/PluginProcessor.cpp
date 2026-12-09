@@ -311,6 +311,14 @@ const std::vector<BounceProcessor::Preset>& BounceProcessor::factoryPresets()
         // un'ottava sotto, in terzina: rotola contro la cassa dritta (il sub resta pulito grazie al Low Cut)
         { "Triplet Drop",       { { "delaySync", 6 }, { "pitch", -12 }, { "length", 70 }, { "cutoff", 90 }, { "envAmount", 16 },
                                   { "envTime", 30 }, { "level", 8 }, { "tail", 20 }, { "variation", 35 } } },
+        // il Classic che galoppa: doppio sul terzo quarto, ottava sotto sul quarto, rullata ogni 4 battute
+        { "Gallop Drive", { { "delaySync", 8 }, { "length", 60 }, { "cutoff", 80 }, { "envAmount", 16 }, { "envTime", 25 }, { "resonance", 20 }, { "level", 8 }, { "tail", 25 }, { "variation", 30 }, { "type9", 2 }, { "type13", 3 }, { "fill", 2 }, { "fillType", 3 } } },
+        // palleggi fantasma a 1/16 che corrono sotto la cassa, ottava sotto ogni 8 battute
+        { "Ghost Train", { { "delaySync", 5 }, { "length", 45 }, { "cutoff", 110 }, { "envAmount", 20 }, { "envTime", 18 }, { "level", 6 }, { "tail", 30 }, { "humanize", 2 }, { "variation", 40 }, { "type2", 4 }, { "type3", 4 }, { "type4", 4 }, { "type5", 4 }, { "type6", 4 }, { "type7", 4 }, { "type8", 4 }, { "type10", 4 }, { "type11", 4 }, { "type12", 4 }, { "type13", 2 }, { "type14", 4 }, { "type15", 4 }, { "type16", 4 }, { "fill", 3 }, { "fillType", 1 } } },
+        // il palleggio frena di una quinta dentro una stanza che si chiude prima del kick
+        { "Brake Room", { { "delaySync", 8 }, { "length", 90 }, { "cutoff", 120 }, { "envAmount", 18 }, { "envTime", 30 }, { "level", 6 }, { "tail", 15 }, { "diveMix", 80 }, { "diveDepth", 7 }, { "diveTime", 140 }, { "spaceMix", 35 }, { "spaceSize", 45 }, { "spaceGate", 75 }, { "fill", 2 }, { "fillType", 3 } } },
+        // risucchio al contrario verso il kick e un'eco scura a 1/16: il tunnel
+        { "Tunnel Rush", { { "delaySync", 8 }, { "length", 55 }, { "cutoff", 90 }, { "envAmount", 15 }, { "envTime", 25 }, { "level", 5 }, { "tail", 25 }, { "revMix", 60 }, { "revSize", 60 }, { "echoMix", 25 }, { "echoTime", 0 }, { "echoFeedback", 40 }, { "echoTone", 1500 }, { "echoPitch", 0 } } },
         // --- con la pagina FX
         // il Classic con un riverbero al contrario che risucchia verso il kick dopo
         { "Reverse Rush",       { { "delaySync", 8 }, { "length", 60 }, { "cutoff", 80 }, { "envAmount", 16 }, { "envTime", 25 },
@@ -339,13 +347,22 @@ const std::vector<BounceProcessor::Preset>& BounceProcessor::factoryPresets()
         // shuffle: sedicesimo in swing, passa-banda metallico, un po' umano
         { "Hat Shuffle",        { { "delaySync", 5 }, { "swing", 55 }, { "humanize", 2 }, { "length", 22 }, { "lowCut", 500 },
                                   { "filterType", 1 }, { "slope", 0 }, { "cutoff", 8000 }, { "envAmount", 6 }, { "envTime", 10 },
-                                  { "resonance", 45 }, { "level", -7 }, { "tail", 50 }, { "sensitivity", 70 }, { "variation", 55 } } } };
+                                  { "resonance", 45 }, { "level", -7 }, { "tail", 50 }, { "sensitivity", 70 }, { "variation", 55 } } },
+        // --- creativi con sequencer e FX
+        // hi-hat: ghost a 1/32 e un'eco che sale di una quarta a ogni ripetizione, rullata ogni 2 battute
+        { "Hat Rise", { { "delaySync", 2 }, { "length", 16 }, { "lowCut", 500 }, { "filterType", 2 }, { "slope", 0 }, { "cutoff", 6000 }, { "envAmount", 8 }, { "envTime", 6 }, { "resonance", 20 }, { "level", -6 }, { "tail", 55 }, { "sensitivity", 70 }, { "variation", 45 }, { "echoMix", 35 }, { "echoTime", 0 }, { "echoFeedback", 55 }, { "echoTone", 12000 }, { "echoPitch", 5 }, { "type2", 4 }, { "type3", 4 }, { "type5", 4 }, { "type7", 4 }, { "type8", 4 }, { "type10", 4 }, { "type11", 4 }, { "type13", 4 }, { "type14", 4 }, { "type15", 5 }, { "type16", 4 }, { "step2", 70 }, { "step3", 50 }, { "step5", 60 }, { "step7", 50 }, { "step8", 70 }, { "step10", 70 }, { "step11", 50 }, { "step13", 60 }, { "step14", 80 }, { "step16", 60 }, { "fill", 1 }, { "fillType", 3 } } },
+        // hi-hat: ogni palleggio cade di due ottave in 60 ms, colpi laser
+        { "Hat Laser", { { "delaySync", 2 }, { "length", 30 }, { "lowCut", 500 }, { "filterType", 1 }, { "slope", 0 }, { "cutoff", 7000 }, { "envAmount", 10 }, { "envTime", 8 }, { "resonance", 40 }, { "level", -6 }, { "tail", 40 }, { "sensitivity", 70 }, { "variation", 40 }, { "diveMix", 100 }, { "diveDepth", 24 }, { "diveTime", 60 } } },
+        // hi-hat: sedicesimi in swing, fantasmi e accenti dentro una stanza a gate
+        { "Hat Room", { { "delaySync", 5 }, { "swing", 40 }, { "length", 20 }, { "lowCut", 500 }, { "filterType", 2 }, { "slope", 0 }, { "cutoff", 5000 }, { "envAmount", 6 }, { "envTime", 8 }, { "resonance", 15 }, { "level", -8 }, { "tail", 50 }, { "sensitivity", 70 }, { "variation", 50 }, { "spaceMix", 55 }, { "spaceSize", 35 }, { "spaceGate", 60 }, { "type1", 4 }, { "type2", 4 }, { "type4", 4 }, { "type5", 4 }, { "type6", 4 }, { "type8", 4 }, { "type9", 4 }, { "type10", 4 }, { "type12", 4 }, { "type13", 4 }, { "type15", 4 } } },
+        // clap, rim e percussioni: risucchio al contrario corto sul colpo dopo e un'eco puntata
+        { "Perc Reverse", { { "delaySync", 8 }, { "length", 40 }, { "lowCut", 300 }, { "filterType", 1 }, { "slope", 0 }, { "cutoff", 2500 }, { "envAmount", 12 }, { "envTime", 15 }, { "resonance", 30 }, { "level", -4 }, { "tail", 40 }, { "sensitivity", 65 }, { "revMix", 80 }, { "revSize", 35 }, { "echoMix", 20 }, { "echoTime", 3 }, { "echoFeedback", 35 }, { "echoTone", 4000 } } } };
     return presets;
 }
 
 juce::String BounceProcessor::factoryCategory (const juce::String& name)
 {
-    static const StringArray creative { "Reverse Rush", "Dub Drop", "Gated Room", "Vinyl Brake", "Hat Ghost", "Hat Roll", "Hat Shuffle" };
+    static const StringArray creative { "Reverse Rush", "Dub Drop", "Gated Room", "Vinyl Brake", "Hat Ghost", "Hat Roll", "Hat Shuffle", "Hat Rise", "Hat Laser", "Hat Room", "Perc Reverse" };
     return creative.contains (name) ? "Creative" : "Kick";
 }
 

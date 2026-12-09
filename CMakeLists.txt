@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.22)
-project(BOUNCE VERSION 0.12.0)
+project(BOUNCE VERSION 0.12.1)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -77,7 +77,7 @@ option(BOUNCE_TESTS "Build offline plugin test" OFF)
 if(BOUNCE_TESTS)
     juce_add_console_app(BouncePluginTest PRODUCT_NAME "BouncePluginTest")
     target_sources(BouncePluginTest PRIVATE tests/plugin_test.cpp Source/PluginProcessor.cpp Source/PluginEditor.cpp)
-    target_compile_definitions(BouncePluginTest PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JucePlugin_Name="BOUNCE" JucePlugin_VersionString="0.12.0" BOUNCE_NO_WEBVIEW=1)
+    target_compile_definitions(BouncePluginTest PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JucePlugin_Name="BOUNCE" JucePlugin_VersionString="0.12.1" BOUNCE_NO_WEBVIEW=1)
     target_link_libraries(BouncePluginTest PRIVATE juce::juce_audio_processors)
     # il test crea molte istanze del plugin sullo stack (ognuna ~170 KB): su Windows lo stack di default è 1 MB
     if(MSVC)

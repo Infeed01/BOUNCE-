@@ -221,7 +221,7 @@ int main()
         for (int i = 0; i < pp.numPresets(); ++i)
         {
             const auto name = pp.presetName (i);
-            const bool hats = name.startsWith ("Hat");
+            const bool hats = name.startsWith ("Hat") || name.startsWith ("Perc");
             const auto r = renderPreset (i, hats);
             const int minBursts = (int) (r.inHits * (hats ? 0.85 : 0.9));
             std::printf ("     %-18s %s: %3d colpi -> %3d raffiche, picco %.2f\n", name.toRawUTF8(), hats ? "hat " : "kick", r.inHits, r.bursts, r.peak);

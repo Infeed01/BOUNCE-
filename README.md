@@ -37,6 +37,15 @@ Tre gruppi: KICK, CREATIVE e USER. SAVE salva il suono attuale nella cartella Mu
 - **Hat Roll** (hi-hat): rullata trap, 4 rimbalzi a 1/32 che salgono di un semitono.
 - **Hat Shuffle** (hi-hat): eco a 1/16 in swing, passa-banda metallico, un po' umano.
 
+- **Gallop Drive**: il Classic che galoppa: Double sul terzo quarto, Octave sul quarto, fill Roll ogni 4 battute.
+- **Ghost Train**: palleggi Ghost a 1/16 sotto la cassa, fill Octave ogni 8 battute.
+- **Brake Room**: il palleggio frena di una quinta (Pitch Dive) in una stanza a gate.
+- **Tunnel Rush**: Reverse Swell verso il kick più un'eco scura a 1/16.
+- **Hat Rise**: (hi-hat) ghost a 1/32, eco che sale di una quarta a ogni ripetizione, fill Roll ogni 2 battute.
+- **Hat Laser**: (hi-hat) ogni palleggio cade di due ottave in 60 ms.
+- **Hat Room**: (hi-hat) sedicesimi in swing, ghost e accenti in una stanza a gate.
+- **Perc Reverse**: (clap, rim, percussioni) risucchio al contrario corto ed eco puntata.
+
 Ogni preset parte dai valori di default e cambia solo quello che lo distingue.
 
 ## Controlli

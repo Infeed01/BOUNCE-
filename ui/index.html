@@ -172,10 +172,18 @@ const PRESET_INFO={
  "Dub Drop":"Dub echo on the dotted 1/8: every repeat darker and an octave lower (FX page).",
  "Gated Room":"Band-pass bounce in a room that opens with it and slams shut before the next kick (FX page).",
  "Vinyl Brake":"Every bounce brakes like a vinyl: one octave down in 200 ms (FX page).",
+ "Gallop Drive":"The Classic, galloping: a Double on beat 3, Octave down on beat 4, a Roll fill every 4 bars.",
+ "Ghost Train":"Ghost bounces at 1/16 running under the kick, an Octave-down fill every 8 bars.",
+ "Brake Room":"The bounce brakes down a fifth inside a room that slams shut before the next kick.",
+ "Tunnel Rush":"Reverse suck into the next kick plus a dark 1/16 echo: the tunnel.",
+ "Hat Rise":"For hi-hats: 1/32 ghosts with an echo that climbs a fourth on every repeat, Roll fill every 2 bars.",
+ "Hat Laser":"For hi-hats: every bounce falls two octaves in 60 ms. Laser ticks.",
+ "Hat Room":"For hi-hats: swung 1/16 ghosts and accents inside a gated room.",
+ "Perc Reverse":"For claps, rims and percussion: a short reverse suck into the next hit plus a dotted echo.",
  "Hat Ghost":"For hi-hats: a ghost note 1/32 behind each hat, airy High Pass.",
  "Hat Roll":"For hi-hats: a trap roll, 4 bounces at 1/32 rising a semitone each.",
  "Hat Shuffle":"For hi-hats: a swung 1/16 echo through a metallic Band Pass, slightly human."};
-const PRESET_HELP="Presets in three groups: KICK, CREATIVE (FX, vinyl, hi-hats: put the HAT ones on the hat track) and USER (yours). SAVE stores the current sound; saving with a factory name replaces it (marked *). DEL deletes yours or brings back the factory original. ";
+const PRESET_HELP="Presets in three groups: KICK, CREATIVE (FX, vinyl, hi-hats and percussion: put the HAT and PERC ones on that track) and USER (yours). SAVE stores the current sound; saving with a factory name replaces it (marked *). DEL deletes yours or brings back the factory original. ";
 function presetHelp(){const p=PRESETS[program];if(!p){HELP.preset=PRESET_HELP;return}
  HELP.preset=PRESET_HELP+"Now: "+(p.k===2?"your preset ("+p.c.toUpperCase()+").":(PRESET_INFO[p.n]||"")+(p.k===1?" (Edited by you: DEL brings back the original.)":""))}
 const pLabel=i=>{const p=PRESETS[i];return p?p.n.toUpperCase()+(p.k===1?" *":""):""};
