@@ -3,6 +3,8 @@ name: Build macOS e Windows
 on:
   push:
     branches: [main]
+    paths-ignore:            # il programma dei video promo non tocca il plugin: niente build né mail
+      - 'tools/video_rig.cpp'
   workflow_dispatch:
 
 permissions:
