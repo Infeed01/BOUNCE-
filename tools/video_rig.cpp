@@ -63,7 +63,9 @@ int main (int argc, char** argv)
     preset (20.5, "Dub Drop"); preset (22.8, "Vinyl Brake");
     // 6: preset
     preset (25.0, "Rubber Ball"); preset (25.9, "Tunnel Rush"); preset (26.8, "Brake Room"); preset (27.7, "INFEED Classic");
-    const double total = 31.0;
+    // outro stile FORGE: il loop continua sotto il cartellone, poi sull'ultimo colpo l'eco del plugin fa sfumare il palleggio
+    at (30.6, [] (BounceProcessor& p) { setP (p, "echoOn", 1); setP (p, "echoMix", 70); setP (p, "echoTime", 3); setP (p, "echoFeedback", 72); setP (p, "echoTone", 2500); });
+    const double total = 33.4, lastBeat = 72;   // battito 72 = 30.86 s, primo tempo della battuta
 
     BounceProcessor p; Head head; p.setPlayHead (&head);
     const int B = 441; p.setPlayConfigDetails (1, 2, sr, B); p.prepareToPlay (sr, B);
@@ -87,7 +89,7 @@ int main (int argc, char** argv)
             const int n = s0 + i; const double beatPos = std::fmod ((double) n, spb);
             const int k = (int) beatPos;
             float x = k < punchLen ? punch.getSample (0, k) : 0.0f;
-            if (t > total - 2.4) x = 0;              // finale senza kick
+            if ((double) n / spb > lastBeat + 0.5) x = 0;                 // dopo l'ultimo colpo resta solo la coda
             buf.setSample (0, i, x); buf.setSample (1, i, x);
         }
         p.processBlock (buf, midi);
