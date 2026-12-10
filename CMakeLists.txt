@@ -84,3 +84,12 @@ if(BOUNCE_TESTS)
         target_link_options(BouncePluginTest PRIVATE /STACK:33554432)
     endif()
 endif()
+
+# rig per i video promo: suona una scaletta nel plugin vero e salva audio + tick dell'interfaccia
+option(BOUNCE_VIDEO_RIG "Build the promo video rig" OFF)
+if(BOUNCE_VIDEO_RIG)
+    juce_add_console_app(BounceVideoRig PRODUCT_NAME "BounceVideoRig")
+    target_sources(BounceVideoRig PRIVATE tools/video_rig.cpp Source/PluginProcessor.cpp Source/PluginEditor.cpp)
+    target_compile_definitions(BounceVideoRig PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JucePlugin_Name="BOUNCE" JucePlugin_VersionString="0.12.1" BOUNCE_NO_WEBVIEW=1)
+    target_link_libraries(BounceVideoRig PRIVATE juce::juce_audio_processors juce::juce_audio_formats)
+endif()
