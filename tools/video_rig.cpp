@@ -57,7 +57,8 @@ int main (int argc, char** argv)
     // 3: groove
     preset (12.0, "Gallop Drive"); at (12.0, [] (BounceProcessor& p) { setP (p, "fill", 1); });
     // 4: metal drive
-    preset (16.5, "Metal Heart");
+    preset (16.5, "Metal Heart");   // passa-banda del preset, ma drive più gentile: Diode a 9 dB
+    at (16.5, [] (BounceProcessor& p) { setP (p, "driveType", 6); setP (p, "drive", 9); setP (p, "character", 30); setP (p, "resonance", 25); });
     // 5: pagina FX
     preset (20.5, "Dub Drop"); preset (22.8, "Vinyl Brake");
     // 6: preset
