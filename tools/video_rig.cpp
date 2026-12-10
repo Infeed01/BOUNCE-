@@ -37,7 +37,7 @@ int main (int argc, char** argv)
     juce::AudioFormatManager fm; fm.registerBasicFormats();
     std::unique_ptr<juce::AudioFormatReader> rd (fm.createReaderFor (juce::File (argv[1])));
     juce::AudioBuffer<float> punch (1, (int) rd->lengthInSamples); rd->read (&punch, 0, (int) rd->lengthInSamples, 0, true, false);
-    const int punchLen = std::min (punch.getNumSamples(), (int) (0.34 * sr));
+    const int punchLen = std::min (punch.getNumSamples(), (int) (0.42 * sr));
 
     // scaletta: (inizio in secondi, azione)
     struct Ev { double t; std::function<void (BounceProcessor&)> f; };
