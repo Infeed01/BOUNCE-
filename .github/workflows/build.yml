@@ -129,6 +129,16 @@ jobs:
           Get-ChildItem -Recurse dist/BOUNCE.vst3 | Select-Object FullName, Length
           Compress-Archive -Path dist/BOUNCE.vst3 -DestinationPath dist/BOUNCE-WIN-VST3.zip
 
+      - name: Installer Windows (Inno Setup)
+        shell: pwsh
+        run: |
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) { choco install innosetup -y --no-progress | Out-Null }
+          $ver = (Select-String -Path CMakeLists.txt -Pattern 'project\(BOUNCE VERSION ([0-9.]+)\)').Matches[0].Groups[1].Value
+          & $iscc /Qp "/DVER=$ver" "/DSRC=$PWD\dist" "/O$PWD\dist" installer\windows\BOUNCE.iss
+          if ($LASTEXITCODE -ne 0) { New-Item -Force dist/TESTS_FAILED-win.txt | Out-Null }
+          Get-ChildItem dist/*.exe | Select-Object Name, Length
+
       - name: Controllo con pluginval (Windows, strictness 5)
         shell: pwsh
         run: |
@@ -151,6 +161,7 @@ jobs:
           name: BOUNCE-win
           path: |
             dist/*.zip
+            dist/*.exe
             dist/*.txt
           if-no-files-found: ignore
 

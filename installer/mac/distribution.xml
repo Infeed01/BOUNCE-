@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<installer-gui-script minSpecVersion="2">
+    <title>BOUNCE by INFEED</title>
+    <welcome file="welcome.txt" mime-type="text/plain"/>
+    <options customize="allow" require-scripts="false" hostArchitectures="arm64,x86_64"/>
+    <domains enable_localSystem="true"/>
+    <choices-outline>
+        <line choice="vst3"/>
+        <line choice="au"/>
+    </choices-outline>
+    <choice id="vst3" title="BOUNCE VST3" description="Installs BOUNCE.vst3 in /Library/Audio/Plug-Ins/VST3">
+        <pkg-ref id="com.infeed.bounce.vst3"/>
+    </choice>
+    <choice id="au" title="BOUNCE Audio Unit" description="Installs BOUNCE.component in /Library/Audio/Plug-Ins/Components (Logic, GarageBand, Ableton)">
+        <pkg-ref id="com.infeed.bounce.au"/>
+    </choice>
+    <pkg-ref id="com.infeed.bounce.vst3">vst3.pkg</pkg-ref>
+    <pkg-ref id="com.infeed.bounce.au">au.pkg</pkg-ref>
+</installer-gui-script>

@@ -1,0 +1,5 @@
+BOUNCE by INFEED
+
+This installs BOUNCE as VST3 and Audio Unit in /Library/Audio/Plug-Ins, and creates the folder for your presets in Music/INFEED/BOUNCE/Presets.
+
+Close your DAW before continuing.

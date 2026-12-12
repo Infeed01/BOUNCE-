@@ -326,7 +326,7 @@ String BounceEditor::helpFor (const String& id)
         { "slope",       "Steepness of the filter. 24 dB = rounder and more analog, 12 dB = more open and natural." },
         { "envMode",     "Follow: the filter opens on the hit and closes as the bounce fades, like Ableton's Auto Filter envelope. Open: the filter only opens, slowly, over Env Time." },
         { "tail",        "Shape of the bounce's volume. 0% = flat, cut like an audio clip. Higher = it fades out earlier and more naturally." },
-        { "preset",      "Presets in three groups. KICK: INFEED Classic, Classic Up, Double Tap, Rubber Ball, Metal Heart, Formant Ghost, Triplet Drop, Gallop Drive, Ghost Train, Brake Room, Tunnel Rush. CREATIVE: Reverse Rush, Dub Drop, Gated Room, Vinyl Brake, Hat Ghost, Hat Roll, Hat Shuffle, Hat Rise, Hat Laser, Hat Room, Perc Reverse (put the HAT and PERC ones on that track). USER: yours, saved with SAVE." },
+        { "preset",      "Presets in three groups. KICK: INFEED Classic, Classic Up, Double Tap, Rubber Ball, Metal Heart, Formant Ghost, Triplet Drop, Gallop Drive, Ghost Train, Brake Room, Tunnel Rush. CREATIVE: Reverse Rush, Dub Drop, Gated Room, Vinyl Brake, Hat Ghost, Hat Roll, Hat Shuffle, Hat Rise, Hat Laser, Hat Room, Perc Reverse, GROOVENESS (put the HAT and PERC ones on that track). USER: yours, saved with SAVE." },
         { "variation",   "Tiny random changes on every hit (pitch, level, tone), so the bounce never sounds copy-pasted. 0% = every bounce identical." },
         { "key",         "The note Metal (Key) and Metal Lock ring on. Set it to the key of your track so the bounce stays in tune." },
         { "drive",       "How hard the bounce is distorted (only with Source = Driven). With Metal it also makes the ring longer." },

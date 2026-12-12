@@ -1,0 +1,12 @@
+#!/bin/bash
+# Dopo l'installazione: crea la cartella dei preset nella Musica dell'utente che sta installando.
+U="$(stat -f%Su /dev/console 2>/dev/null)"
+[ -z "$U" ] || [ "$U" = "root" ] && U="$USER"
+H="$(dscl . -read "/Users/$U" NFSHomeDirectory 2>/dev/null | awk '{print $2}')"
+[ -n "$H" ] || H="/Users/$U"
+P="$H/Music/INFEED/BOUNCE/Presets"
+mkdir -p "$P"
+chown -R "$U" "$H/Music/INFEED" 2>/dev/null || true
+# fa rileggere gli Audio Unit a macOS
+killall -9 AudioComponentRegistrar 2>/dev/null || true
+exit 0

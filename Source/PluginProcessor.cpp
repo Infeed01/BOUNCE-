@@ -132,6 +132,7 @@ BounceProcessor::BounceProcessor()
         if (auto* r = dynamic_cast<RangedAudioParameter*> (prm)) cacheNames.push_back (r->paramID.toStdString());
     for (auto& n : cacheNames) cache.emplace_back (n.c_str(), apvts.getRawParameterValue (n));
     presetFolder = defaultPresetFolder();
+    presetFolder.createDirectory();   // la cartella dei preset c'è sempre, anche senza installer
     refreshPresets();
 }
 
@@ -356,13 +357,15 @@ const std::vector<BounceProcessor::Preset>& BounceProcessor::factoryPresets()
         // hi-hat: sedicesimi in swing, fantasmi e accenti dentro una stanza a gate
         { "Hat Room", { { "delaySync", 5 }, { "swing", 40 }, { "length", 20 }, { "lowCut", 500 }, { "filterType", 2 }, { "slope", 0 }, { "cutoff", 5000 }, { "envAmount", 6 }, { "envTime", 8 }, { "resonance", 15 }, { "level", -8 }, { "tail", 50 }, { "sensitivity", 70 }, { "variation", 50 }, { "spaceMix", 55 }, { "spaceSize", 35 }, { "spaceGate", 60 }, { "type1", 4 }, { "type2", 4 }, { "type4", 4 }, { "type5", 4 }, { "type6", 4 }, { "type8", 4 }, { "type9", 4 }, { "type10", 4 }, { "type12", 4 }, { "type13", 4 }, { "type15", 4 } } },
         // clap, rim e percussioni: risucchio al contrario corto sul colpo dopo e un'eco puntata
-        { "Perc Reverse", { { "delaySync", 8 }, { "length", 40 }, { "lowCut", 300 }, { "filterType", 1 }, { "slope", 0 }, { "cutoff", 2500 }, { "envAmount", 12 }, { "envTime", 15 }, { "resonance", 30 }, { "level", -4 }, { "tail", 40 }, { "sensitivity", 65 }, { "revMix", 80 }, { "revSize", 35 }, { "echoMix", 20 }, { "echoTime", 3 }, { "echoFeedback", 35 }, { "echoTone", 4000 } } } };
+        { "Perc Reverse", { { "delaySync", 8 }, { "length", 40 }, { "lowCut", 300 }, { "filterType", 1 }, { "slope", 0 }, { "cutoff", 2500 }, { "envAmount", 12 }, { "envTime", 15 }, { "resonance", 30 }, { "level", -4 }, { "tail", 40 }, { "sensitivity", 65 }, { "revMix", 80 }, { "revSize", 35 }, { "echoMix", 20 }, { "echoTime", 3 }, { "echoFeedback", 35 }, { "echoTone", 4000 } } },
+        // GROOVENESS di Matteo (12/12): ogni tempo un tipo diverso (Ghost, Double, Roll, Octave), eco 1/8 piena e un filo di reverse
+        { "GROOVENESS",         { { "sync", 1 }, { "delaySync", 8 }, { "delayMs", 45 }, { "offset", 0 }, { "length", 60 }, { "source", 1 }, { "driveType", 3 }, { "character", 22.9 }, { "key", 3 }, { "drive", 2.7 }, { "tail", 25 }, { "lowCut", 120 }, { "filterType", 0 }, { "slope", 1 }, { "envMode", 1 }, { "cutoff", 318.66 }, { "envAmount", 8.9 }, { "envTime", 25 }, { "resonance", 26.1 }, { "level", 8 }, { "sensitivity", 50 }, { "solo", 0 }, { "bounces", 1 }, { "decay", -6 }, { "ball", 83.5 }, { "pitch", 0 }, { "pitchStep", 0 }, { "swing", 3.2 }, { "humanize", 2 }, { "variation", 30 }, { "macro", 50.1 }, { "revMix", 20.2 }, { "revSize", 17.8 }, { "echoMix", 100 }, { "echoTime", 2 }, { "echoFeedback", 44.7 }, { "echoTone", 1500 }, { "echoPitch", 0 }, { "spaceMix", 2.3 }, { "spaceSize", 15.7 }, { "spaceGate", 70 }, { "revOn", 1 }, { "echoOn", 1 }, { "spaceOn", 1 }, { "diveOn", 1 }, { "diveMix", 0 }, { "diveDepth", 12 }, { "diveTime", 180 }, { "fill", 0 }, { "fillType", 3 }, { "type1", 4 }, { "type5", 2 }, { "type9", 5 }, { "type13", 3 } } } };
     return presets;
 }
 
 juce::String BounceProcessor::factoryCategory (const juce::String& name)
 {
-    static const StringArray creative { "Reverse Rush", "Dub Drop", "Gated Room", "Vinyl Brake", "Hat Ghost", "Hat Roll", "Hat Shuffle", "Hat Rise", "Hat Laser", "Hat Room", "Perc Reverse" };
+    static const StringArray creative { "Reverse Rush", "Dub Drop", "Gated Room", "Vinyl Brake", "Hat Ghost", "Hat Roll", "Hat Shuffle", "Hat Rise", "Hat Laser", "Hat Room", "Perc Reverse", "GROOVENESS" };
     return creative.contains (name) ? "Creative" : "Kick";
 }
 
