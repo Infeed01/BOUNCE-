@@ -153,7 +153,7 @@ int main()
         BounceEditor ed (p);
         auto v = [&] (const char* id) { return p.apvts.getRawParameterValue (id)->load(); };
         ed.getDisplay().applyDragTo (60000.0 / 140 / 4 + 3.0, false);      // vicino a 1/16
-        check (BounceProcessor::syncNames()[(int) v ("delaySync")] == "1/16" && v ("offset") == 0.0f, "trascina a tempo: aggancio a 1/16");
+        check (BounceProcessor::syncNames()[(int) v ("delaySync")] == "1/16" && std::abs (v ("offset")) < 0.05f, "trascina a tempo: aggancio a 1/16");   // con passo 0.1 lo zero può uscire come 3e-7
         ed.getDisplay().applyDragTo (60000.0 / 140 / 8 + 4.0, true);       // 1/32 + 4 ms libero
         check (BounceProcessor::syncNames()[(int) v ("delaySync")] == "1/32" && std::abs (v ("offset") - 4.0f) < 0.2f, "trascina con Cmd: 1/32 + 4 ms");
         setP (p, "sync", 0);
