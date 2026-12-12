@@ -1,0 +1,90 @@
+     palleggio a 214.6 ms (atteso a 140 BPM = 214.3 ms)
+OK   delay a tempo (default 1/8)
+OK   delay libero 70 ms
+     con Offset +10: palleggio a 63.9 ms (atteso 63.6)
+OK   Offset +10 ms sul delay a tempo
+OK   Offset -15 ms sul delay in ms
+OK   funziona in mono
+OK   salvataggio e ricarica del progetto
+OK   latenza zero
+OK   default = INFEED Classic (+8 dB, nota originale, 1/8)
+OK   preset INFEED Classic Up (1/8)
+OK   preset INFEED Classic
+OK   display: istantanea del colpo con il palleggio
+OK   trascina a tempo: aggancio a 1/16
+OK   trascina con Cmd: 1/32 + 4 ms
+OK   trascina in ms: aggancio alla terzina 1/32T
+OK   spiegazione per ogni controllo
+OK   editor disegnato
+OK   ponte web: init e istantanea
+OK   ponte web: set e preset dalla pagina
+OK   progetto vecchio: parametri mancanti tornano al default, preset ricordato
+OK   nessun parametro Program per l'host
+OK   Cutoff: testo in kHz e Hz
+OK   messaggio malformato ignorato
+OK   coda dichiarata 8 s (con gli FX)
+     INFEED Classic     kick:  10 colpi ->  10 raffiche, picco 0.68
+OK   preset INFEED Classic
+     INFEED Classic Up  kick:  10 colpi ->  10 raffiche, picco 0.92
+OK   preset INFEED Classic Up
+     Double Tap         kick:  10 colpi ->  20 raffiche, picco 0.76
+OK   preset Double Tap
+     Rubber Ball        kick:  10 colpi ->  20 raffiche, picco 0.69
+OK   preset Rubber Ball
+     Metal Heart        kick:  10 colpi ->  10 raffiche, picco 0.90
+OK   preset Metal Heart
+     Formant Ghost      kick:  10 colpi ->  10 raffiche, picco 0.68
+OK   preset Formant Ghost
+     Triplet Drop       kick:  10 colpi ->  10 raffiche, picco 0.68
+OK   preset Triplet Drop
+     Gallop Drive       kick:  10 colpi ->  10 raffiche, picco 0.78
+OK   preset Gallop Drive
+     Ghost Train        kick:  10 colpi ->  11 raffiche, picco 0.80
+OK   preset Ghost Train
+     Brake Room         kick:  10 colpi ->  10 raffiche, picco 0.77
+OK   preset Brake Room
+     Tunnel Rush        kick:  10 colpi ->  28 raffiche, picco 0.68
+OK   preset Tunnel Rush
+     Reverse Rush       kick:  10 colpi ->  19 raffiche, picco 0.68
+OK   preset Reverse Rush
+     Dub Drop           kick:  10 colpi ->  27 raffiche, picco 0.72
+OK   preset Dub Drop
+     Gated Room         kick:  10 colpi ->  10 raffiche, picco 1.01
+OK   preset Gated Room
+     Vinyl Brake        kick:  10 colpi ->  12 raffiche, picco 0.85
+OK   preset Vinyl Brake
+     Hat Ghost          hat :  38 colpi ->  39 raffiche, picco 0.56
+OK   preset Hat Ghost
+     Hat Roll           hat :  38 colpi -> 149 raffiche, picco 0.56
+OK   preset Hat Roll
+     Hat Shuffle        hat :  38 colpi ->  38 raffiche, picco 0.56
+OK   preset Hat Shuffle
+     Hat Rise           hat :  38 colpi ->  38 raffiche, picco 0.56
+OK   preset Hat Rise
+     Hat Laser          hat :  38 colpi ->  38 raffiche, picco 0.56
+OK   preset Hat Laser
+     Hat Room           hat :  38 colpi ->  38 raffiche, picco 0.56
+OK   preset Hat Room
+     Perc Reverse       hat :  38 colpi ->  70 raffiche, picco 0.56
+OK   preset Perc Reverse
+     GROOVENESS         kick:  10 colpi ->  19 raffiche, picco 1.17
+OK   preset GROOVENESS
+     Dub Drop: raffiche con Echo acceso 27, spento 10
+OK   FX: il tasto On spegne l'effetto
+OK   preset: reset ai default prima di applicare
+OK   preset: prima i Kick, poi i Creative
+OK   salva un preset dell'utente
+OK   il preset salvato è quello attivo, nella categoria scelta
+OK   si torna a un altro preset
+OK   il preset salvato si ricarica uguale
+OK   il preset salvato c'è anche in un'altra istanza
+OK   sovrascrive INFEED Classic senza aggiungerne uno
+OK   INFEED Classic modificato: stesso posto, stessa categoria
+OK   la versione modificata si carica
+OK   Reset: torna l'originale di fabbrica
+OK   un preset di fabbrica non si cancella
+OK   cancella il preset dell'utente
+OK   il progetto ricorda il preset per nome
+OK   ponte web: salvataggio dalla pagina e lista aggiornata
+
+TUTTO OK
