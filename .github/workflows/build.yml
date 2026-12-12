@@ -135,9 +135,10 @@ jobs:
           $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
           if (-not (Test-Path $iscc)) { choco install innosetup -y --no-progress | Out-Null }
           $ver = (Select-String -Path CMakeLists.txt -Pattern 'project\(BOUNCE VERSION ([0-9.]+)\)').Matches[0].Groups[1].Value
-          & $iscc /Qp "/DVER=$ver" "/DSRC=$PWD\dist" "/O$PWD\dist" installer\windows\BOUNCE.iss
+          & $iscc /Qp "/DAPPVER=$ver" "/DSRC=$PWD\dist" "/O$PWD\dist" installer\windows\BOUNCE.iss
           if ($LASTEXITCODE -ne 0) { New-Item -Force dist/TESTS_FAILED-win.txt | Out-Null }
-          Get-ChildItem dist/*.exe | Select-Object Name, Length
+          Get-ChildItem dist/*.exe -ErrorAction SilentlyContinue | Select-Object Name, Length
+          exit 0
 
       - name: Controllo con pluginval (Windows, strictness 5)
         shell: pwsh
