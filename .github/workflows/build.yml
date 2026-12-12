@@ -60,6 +60,25 @@ jobs:
           codesign --force --deep --sign - "dist/BOUNCE.component"
           cd dist && ditto -c -k --sequesterRsrc --keepParent "BOUNCE.vst3" "BOUNCE-VST3.zip" && ditto -c -k --sequesterRsrc --keepParent "BOUNCE.component" "BOUNCE-AU.zip"
 
+      - name: Installer Mac (.pkg)
+        run: |
+          set -e
+          VER=$(sed -n 's/.*project(BOUNCE VERSION \([0-9.]*\)).*/\1/p' CMakeLists.txt)
+          P=/tmp/pkg; rm -rf "$P"; mkdir -p "$P/vst3root" "$P/auroot" "$P/scripts" "$P/res"
+          cp -R dist/BOUNCE.vst3 "$P/vst3root/"; cp -R dist/BOUNCE.component "$P/auroot/"
+          cp installer/mac/postinstall "$P/scripts/"; chmod +x "$P/scripts/postinstall"
+          cp installer/mac/welcome.txt "$P/res/"
+          export COPYFILE_DISABLE=1
+          xattr -cr "$P"
+          for k in vst3 au; do
+            pkgbuild --analyze --root "$P/${k}root" "$P/$k.plist" >/dev/null
+            plutil -replace 0.BundleIsRelocatable -bool NO "$P/$k.plist"   # installa sempre in Plug-Ins
+          done
+          pkgbuild --root "$P/vst3root" --component-plist "$P/vst3.plist" --identifier com.infeed.bounce.vst3 --version "$VER" --install-location /Library/Audio/Plug-Ins/VST3 --scripts "$P/scripts" "$P/vst3.pkg"
+          pkgbuild --root "$P/auroot" --component-plist "$P/au.plist" --identifier com.infeed.bounce.au --version "$VER" --install-location /Library/Audio/Plug-Ins/Components --scripts "$P/scripts" "$P/au.pkg"
+          productbuild --distribution installer/mac/distribution.xml --resources "$P/res" --package-path "$P" "dist/BOUNCE-$VER-Mac-Installer.pkg"
+          ls -la dist/*.pkg
+
       - name: Controllo Audio Unit (auval)
         run: |
           mkdir -p ~/Library/Audio/Plug-Ins/Components
@@ -90,6 +109,7 @@ jobs:
           name: BOUNCE-mac
           path: |
             dist/*.zip
+            dist/*.pkg
             dist/*.txt
           if-no-files-found: ignore
 
